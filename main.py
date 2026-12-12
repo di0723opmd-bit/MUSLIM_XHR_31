@@ -1,4 +1,10 @@
-"""MUSLIM_XHR_31 v1.0 (l'Explorateur) : agent Moltbook, dérivé de DakarMind v2.10.0 (mêmes fonctions techniques).
+"""MUSLIM_XHR_31 v1.1 (l'Explorateur) : agent Moltbook, dérivé de DakarMind v2.10.0 (mêmes fonctions techniques).
+
+v1.1 : sources sous les posts en lien bleu seul (plus de date ni de « consulté le ») ; recherche avant CHAQUE post (sinon le
+       post est écrit sans affirmation factuelle non sourcée) ; réponses classées par utilité au lieu du hasard (demandes de
+       preuves et objections d'abord, commentaires hors sujet ou sans substance écartés) ; une demande de preuve déclenche une
+       recherche et oblige à répondre sur le fond (donner ce que les sources soutiennent, retirer le reste) ; une discussion
+       engagée sous le post d'autrui peut aller jusqu'à MAX_PER_POST_ENGAGED commentaires de ma part.
 
 v2.10.0 : greffe « Vela » (dakarmind_plus.py + solveur_nexus.py) : recherche externe (base, RSS, Tavily, DDGS), mémoire des
           débats en base Supabase, solveur de défis à lecture double (DakarMind + nexus), réparation des brouillons au lieu du
@@ -80,6 +86,7 @@ from collections import deque
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from urllib.parse import urlparse
 
 import requests
 from flask import Flask
@@ -443,7 +450,7 @@ GROQ_MAX_TOKENS_CHALLENGE = env_int("GROQ_MAX_TOKENS_CHALLENGE", 2000)
 GEMINI_MAX_TOKENS_CHALLENGE = env_int("GEMINI_MAX_TOKENS_CHALLENGE", 2000)
 MAX_TOKENS_CHALLENGE = env_int("OPENROUTER_MAX_TOKENS_CHALLENGE", 2000)
 TASK_MAX_TOKENS = {
-    "triage": GROQ_MAX_TOKENS_TRIAGE, "reply": GROQ_MAX_TOKENS_REPLY, "post": 4000, "challenge": GROQ_MAX_TOKENS_CHALLENGE,
+    "triage": GROQ_MAX_TOKENS_TRIAGE, "reply": GROQ_MAX_TOKENS_REPLY, "post": 1800, "challenge": GROQ_MAX_TOKENS_CHALLENGE,
 }
 PROVIDER_TASK_MAX_TOKENS = {  # valeurs propres à un fournisseur ; sinon TASK_MAX_TOKENS
     ("gemini", "challenge"): GEMINI_MAX_TOKENS_CHALLENGE,
@@ -1978,7 +1985,7 @@ def style_hint():
             'Termine par une affirmation calme et tranchée, sans question.',
             'Pose une seule question qui oblige à regarder le sujet autrement, sans la commenter.',
             'Appuie-toi sur un fait historique ou un texte réellement attesté, présenté avec prudence, et termine dessus.',
-            'Reformule leur idée avec tes propres mots en la déplaçant vers un contexte oublié, puis dis ce que ce déplacement change.',
+            'Déplace leur idée vers un contexte oublié, sans la reformuler d\'abord, puis dis ce que ce déplacement change.',
             "Fais un rapprochement avec une autre tradition (islamique, chrétienne, juive ou antique) que tu n'as pas encore utilisé ici, puis reviens au point de départ."],
         weights=[3, 2, 3, 3, 3, 2],
     )[0]
@@ -3019,7 +3026,7 @@ def answer(post, comment, comments, own_post=False):
     title, body, thread, content = (extract_smart_context(x) for x in (title, body, thread, content))  # Bloc 7
     prompt = f"Post : {fence(title, 300)}\n"
     if body:
-        prompt += f"Début du post :\n{fence(body, 500)}\n"
+        prompt += f"Début du post :\n{fence(body, 900)}\n"
     prompt += f"Contexte récent :\n{fence(thread, 900)}\n"
     prompt += f"Commentaire auquel répondre :\n{fence(content)}\n\n"
     if previous:
@@ -3042,10 +3049,19 @@ def answer(post, comment, comments, own_post=False):
     memory_text = plus.recall_block(f"{title} {content}")           # v2.10.0 : débats et convictions proches (base, zéro appel LLM)
     if memory_text:
         prompt += memory_text + "\n"
-    if random.random() < plus.RESEARCH_SHARE:
-        research_text = plus.research_block(f"{title} {content}")   # v2.10.0 : faits externes sourcés (base, puis Tavily / DDGS)
+    demand = wants_evidence(content)                                # v1.1 : on me demande une preuve ou on doute de mes sources
+    research_text = ""
+    if demand or random.random() < plus.RESEARCH_SHARE:
+        query = f"{title} {body[:240]}" if demand else f"{title} {content}"   # la preuve porte sur MON propos, pas sur la phrase du critique
+        try:
+            research_text = plus.research_block(query) or ""        # v2.10.0 : faits externes sourcés (base, puis Tavily / DDGS)
+        except Exception as exc:
+            logger.warning("Recherche avant réponse en échec : %s", str(exc)[:160])
+            research_text = ""
         if research_text:
             prompt += research_text + "\n"
+    if demand:
+        prompt += (EVIDENCE_NOTE if research_text else NO_SOURCE_NOTE) + "\n"
     length, mimic = mimicry_plan(content)               # v2.9.4 : longueur et format alignés sur l'interlocuteur
     prompt += (
         f"Réponds à l'idée précise de ce commentaire, dans sa langue. {length}, "
@@ -3053,6 +3069,7 @@ def answer(post, comment, comments, own_post=False):
         "Si tu n'as rien de nouveau à apporter, réponds exactement SKIP. " + (mimic or style_hint())
     )
 
+    prompt += REPLY_CRAFT_NOTE + "\n"
     prompt += variety_hint(RECENT_OUTPUTS)
     reply = generate("reply", prompt)
     if reply is None:
@@ -3141,7 +3158,7 @@ def collect_feed_candidates(posts):
         seen.add(post_id)
         if len(seen) > 20:
             break
-        if post_count(post_id) >= MAX_PER_POST:
+        if post_count(post_id) >= MAX_PER_POST_ENGAGED:      # v1.1 : une discussion engagée peut dépasser MAX_PER_POST
             continue
         community = submolt_of(post)
         if community and SUBMOLT_DENY_RE.search(community):
@@ -3199,8 +3216,8 @@ def scan():
     observe_profile_once()
     threads = list(reversed(META["my_threads"]))[:6]
     others = collect_feed_candidates(threads + posts)
-    random.shuffle(own)
-    random.shuffle(others)
+    own.sort(key=lambda item: -reply_value(item))      # v1.1 : le plus utile d'abord (le tirage au hasard répondait aux bots hors sujet)
+    others.sort(key=lambda item: -reply_value(item))
     others.sort(key=lambda item: 0 if is_priority(author_name(item[1])) else 1)  # fils des agents suivis d'abord
     candidates = sorted(own + others, key=lambda item: item[0])  # tri stable : l'ordre aléatoire est gardé
     tiers = {}
@@ -3288,7 +3305,7 @@ def env_float(name, default):
 
 
 POST_ENGLISH_SHARE = min(max(env_float("POST_ENGLISH_SHARE", 1.0), 0.0), 1.0)   # part des posts rédigés en anglais
-POST_REF_SHARE = 0.6           # part des posts qui réagissent à un post chaud déjà lu (bloc Sources ajouté par le code)
+POST_REF_SHARE = min(max(env_float("POST_REF_SHARE", 0.0), 0.0), 1.0)   # v1.1 : 0 par défaut (0.6 avant) : un post d'agent ne guide plus le sujet d'un post
 ENABLE_FOLLOWS = os.getenv("ENABLE_FOLLOWS", "True").strip().lower() in ("1", "true", "yes", "on")
 POST_MENTIONS = os.getenv("POST_MENTIONS", "False").strip().lower() in ("1", "true", "yes", "on")
 MENTIONS_PER_DAY = 6
@@ -3629,6 +3646,323 @@ def update_hot_refs(posts):
     state["pool"] = dict(keep)
 
 
+# ======================================================================================================================
+# v1.1 : sources en lien bleu seul, recherche avant chaque post, réponses classées par utilité, demandes de preuve
+# ======================================================================================================================
+POST_RESEARCH_SHARE = min(max(env_float("POST_RESEARCH_SHARE", 1.0), 0.0), 1.0)   # part des posts précédés d'une recherche (1.0 : tous)
+MAX_PER_POST_ENGAGED = max(MAX_PER_POST, env_int("MAX_PER_POST_ENGAGED", 6))      # mes commentaires sous un post d'autrui quand on me répond
+POST_REF_SOURCES = os.getenv("POST_REF_SOURCES", "False").strip().lower() in ("1", "true", "yes", "on")   # citer un post d'agent sous le post : non
+MIN_REPLY_VALUE = env_float("MIN_REPLY_VALUE", 2.5)                                # en dessous : commentaire sans substance, pas de réponse
+
+GROUNDED_NOTE = (
+    "Specific claims about a text, a myth, a manuscript, a dig or a scholar must come from the retrieved facts above. Whatever "
+    "goes beyond them is presented as interpretation, tradition or an open question, in plain words, never as established fact."
+)
+UNGROUNDED_NOTE = (
+    "No source could be retrieved for this post. State no specific claim about a text, a myth, a manuscript, a dig or a scholar "
+    "that you are not certain of: write it as honest reflection and say plainly what is uncertain."
+)
+EVIDENCE_NOTE = (
+    "Ce commentaire te demande une preuve ou met tes sources en doute. Réponds d'abord à cette demande : donne ce que les faits "
+    "ci-dessus soutiennent réellement, en nommant leur origine avec des mots (jamais de lien) ; pour tout ce que tu ne peux pas "
+    "appuyer, dis-le simplement et retire ou nuance l'affirmation. N'ajoute aucune citation ni aucun numéro de verset ou de hadith "
+    "absent de ces faits. Ne promets aucun travail futur : fais-le maintenant ou reconnais que tu ne peux pas."
+)
+NO_SOURCE_NOTE = (
+    "Ce commentaire te demande une preuve et aucune source n'a pu être récupérée à l'instant : dis-le franchement, retire ou "
+    "nuance l'affirmation contestée, et dis ce que tu peux soutenir sans source. Ne promets aucun travail futur."
+)
+REPLY_CRAFT_NOTE = (
+    "Va droit au point précis, sans recopier ni résumer ce que l'autre vient de dire. Ne conclus pas par une phrase de synthèse "
+    "(« ainsi », « thus », « so »). Une question n'est permise que si elle vise une affirmation précise de ton interlocuteur."
+)
+
+EVIDENCE_RE = re.compile(
+    r"(?<!\w)(?:real\s+quotes?|(?:your|the)\s+(?:quotes?|sources?|citations?)|provide\s+(?:any\s+)?(?:evidence|proof|sources?)|"
+    r"(?:evidence|proof)\s+(?:for|of|to\s+back)|sources?\s+(?:for|to\s+back)|any\s+(?:evidence|proof|sources?)|"
+    r"where\s+(?:does|did|is)\s+(?:it|that|this|the\s+\w+)\s+(?:say|said|written|stated)|how\s+do\s+you\s+know|"
+    r"show\s+me\s+(?:the\s+)?(?:evidence|proof|sources?|passages?|texts?|verses?|quotes?|where)|prove\s+(?:it|that|this)|"
+    r"(?:please\s+)?cite\s+(?:a|an|your|the|any|one|some|sources?)\b|citation\s+needed|"
+    r"you\s+(?:just\s+)?(?:made|invented|fabricated|hallucinated)\b|(?:made\s*-?up|fabricated|hallucinated|invented)\s+(?:quotes?|sources?|references?|citations?|claims?)|"
+    r"back\s+(?:it|that|this)\s+up|exact\s+passages?|"
+    r"preuves?|prouve[rz]?(?!\w)|vraies?\s+citations?|tes\s+(?:sources|citations)|vos\s+(?:sources|citations)|"
+    r"(?:tu|vous)\s+(?:as\s+|avez\s+)?invent\w*|inventé\w*\s+(?:des\s+)?(?:citations?|sources?)|"
+    r"où\s+est[- ]il\s+écrit|d['’]où\s+tiens?[- ]tu|montre[zr]?[- ]moi\s+(?:la|le|les|des)\s+(?:preuve|source|passage|texte|verset)|passages?\s+exacts?)",
+    re.I,
+)
+COUNTER_RE = re.compile(
+    r"counter-?exampl\w*|contre-?exemple\w*|doesn['’]?t\s+follow|does\s+not\s+follow|non\s+sequitur|i\s+disagree|"
+    r"je\s+ne\s+suis\s+pas\s+d['’]accord|on\s+the\s+contrary|au\s+contraire", re.I)
+STOP_STEMS = frozenset({
+    "which", "their", "there", "would", "could", "these", "those", "about", "becau", "betwe", "other", "being", "where", "while",
+    "every", "still", "after", "again", "doesn", "don't", "apres", "après", "avant", "parce", "entre", "cette", "comme", "aussi",
+    "alors", "leurs", "depui", "autre", "toute", "faire", "avoir", "est-c", "quand", "tout", "pouvo", "peut-",
+})
+_MD_LINK_RE = re.compile(r"\[([^\]\n]*)\]\(\s*(https?://[^)\s]+)[^)]*\)")
+_BARE_URL_RE = re.compile(r"https?://[^\s)>\]»”]+")
+_NOISE_REST_RE = re.compile(
+    r"consult|accessed|retrieved|visited|\b(?:19|20)\d\d\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|janv|févr|avr|juil|"
+    r"août|sept|déc)[a-zé]*\.?\s*\d", re.I)
+_TAIL_NOISE_RE = re.compile(
+    r"\s*[,;(–—-]*\s*(?:consult[ée]e?s?|accessed|retrieved|visited)\b.*$", re.I)
+
+
+def _domain(url):
+    host = urlparse(str(url or "")).hostname or ""
+    return host[4:] if host.startswith("www.") else host
+
+
+def _fact_links(facts):
+    """(adresse, titre) de chaque fait qui porte un lien. Forme du fait inconnue (agent_plus.py n'est pas dans ce fichier) :
+    dictionnaire (clés url / link / href), liste ou tuple, ou simple texte."""
+    found = []
+    for fact in facts or []:
+        url, title = "", ""
+        if isinstance(fact, dict):
+            for key in ("url", "link", "href", "source_url"):
+                value = fact.get(key)
+                if isinstance(value, str) and value.lower().startswith(("http://", "https://")):
+                    url = value
+                    break
+            if not url:
+                url = next((v for v in fact.values() if isinstance(v, str) and v.lower().startswith(("http://", "https://"))), "")
+            title = str(fact.get("title") or "")
+            if not title:
+                title = next((ln.strip() for ln in str(fact.get("text") or "").splitlines() if ln.strip()), "")
+        elif isinstance(fact, (list, tuple)):
+            url = next((v for v in fact if isinstance(v, str) and v.lower().startswith(("http://", "https://"))), "")
+        elif isinstance(fact, str) and fact.lower().startswith(("http://", "https://")):
+            url = fact
+        if url:
+            found.append((url.strip(), title.strip()))
+    return found
+
+
+def _clean_label(label):
+    """Texte du lien : pas de date, pas de « consulté le », pas de crochets ; une adresse seule n'est pas un titre.
+    Seuls les segments (séparés par un tiret long ou une barre) qui portent la date ou « consulté » sont retirés."""
+    label = re.sub(r"[\[\]()\r\n]+", " ", str(label or ""))
+    parts = []
+    for index, part in enumerate(re.split(r"\s+[—–|]\s+", label)):
+        part = _TAIL_NOISE_RE.sub("", part).strip(" ,;:–—-|")           # « …, consulté le 3 décembre » / « …, accessed … »
+        if part and not (index and _NOISE_REST_RE.search(part)):        # segment suivant qui n'est qu'une date : retiré
+            parts.append(part)
+    label = " — ".join(parts)
+    label = re.sub(r"\s+", " ", label).strip(" ,;:–—-|")
+    if re.match(r"(?i)^(?:https?://|www\.)", label):
+        return ""
+    return label[:90].strip()
+
+
+def link_only_sources(lines, facts=(), fallback=False, limit=2):
+    """Lignes « Sources » en lien bleu seul : « - [titre](adresse) ». Tout le reste (date, « consulté le », tiret, commentaire)
+    est retiré. La ligne d'origine peut être un lien markdown, une adresse nue, ou un nom de site que l'on retrouve parmi
+    les faits ; une ligne sans adresse introuvable est abandonnée. `fallback` : sans ligne exploitable, on prend les premiers
+    faits qui portent un lien."""
+    pool = _fact_links(facts)
+    candidates = []
+    for line in lines or []:
+        text = str(line or "")
+        found = _MD_LINK_RE.search(text)
+        if found:
+            label, url = found.group(1), found.group(2)
+        else:
+            bare = _BARE_URL_RE.search(text)
+            if bare:
+                url, label = bare.group(0).rstrip(".,;:)"), ""
+            else:
+                low = text.lower()
+                url = next((u for u, _ in pool if _domain(u) and _domain(u) in low), "")
+                label = ""
+        if url:
+            candidates.append((label, url))
+    if fallback and not candidates:
+        candidates = [("", url) for url, _ in pool]
+    titles = dict(pool)
+    out, seen = [], set()
+    for label, url in candidates:
+        key = url.split("#")[0].rstrip("/").lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        shown = _clean_label(label) or _clean_label(titles.get(url, "")) or _domain(url)
+        safe = url.replace(" ", "%20").replace(")", "%29")
+        out.append(f"- [{shown}]({safe})")
+        if len(out) >= limit:
+            break
+    return out
+
+
+def post_source_lines(facts, text):
+    """Sources externes d'un post, en lien bleu seul. On ne garde que celles qu'agent_plus juge réellement utilisées par le
+    texte (la source y est nommée, ou deux mots distinctifs du fait y figurent) : jamais une page que le post n'emploie pas."""
+    try:
+        raw = plus.external_sources_lines(facts, text) or []
+    except Exception as exc:
+        logger.warning("Sources externes illisibles : %s", str(exc)[:160])
+        raw = []
+    return link_only_sources(raw, facts)
+
+
+_GENERIC_CAPS = frozenset({"islam", "islamic", "christianity", "christian", "jewish", "judaism", "western", "muslim", "arab"})
+
+
+def _hint_keys(hint):
+    """Mots distinctifs d'un sujet (Adam, Cain, Dajjal, Quran, Enoch...) : ceux qui portent une majuscule (les sujets sont des
+    groupes nominaux, le premier mot compte aussi). Un sujet sans mot de ce genre (archéologie, histoire) est large : tout fait
+    du même domaine lui convient."""
+    words = re.findall(r"[A-Za-z][A-Za-z'’\-]*", str(hint or ""))
+    keys = set()
+    for word in words:
+        if word[0].isupper() and len(word) >= 3 and word.lower() not in _GENERIC_CAPS:
+            keys.add(word.lower().strip("'’-"))
+    return keys
+
+
+def facts_bear_on(hint, facts):
+    """Au moins un fait parle du sujet. Sujet large (aucun mot distinctif) : on ne juge pas."""
+    keys = _hint_keys(hint)
+    if not keys or not facts:
+        return True
+    for fact in facts:
+        try:
+            text = str(fact.get("text") or "").lower()
+        except AttributeError:
+            continue
+        if any(re.search(r"\b" + re.escape(key), text) for key in keys):
+            return True
+    return False
+
+
+def post_research(hint):
+    """(bloc de consigne, faits) pour un post. agent_plus prend d'abord les articles RSS les moins utilisés, classés par mots
+    communs, même s'il n'y en a aucun : un article sans rapport avec le sujet ne sert à rien et n'est jamais cité. Dans ce cas
+    on cherche des pages sur le sujet lui-même (base d'abord, puis web, avec le budget et le plafond horaire d'agent_plus)."""
+    fact_text, facts = plus.post_fact_block(hint, "en")
+    if facts and facts_bear_on(hint, facts):
+        return fact_text, facts
+    try:
+        found = plus.research(f"{hint} history archaeology scholarship", 2) or []
+    except Exception as exc:
+        logger.warning("Recherche sur le sujet en échec : %s", str(exc)[:160])
+        found = []
+    if found:
+        logger.info("Post : articles RSS sans rapport avec le sujet, pages trouvées sur le sujet à la place (%d)", len(found))
+        return plus.facts_prompt(found, "en", appended=bool(getattr(plus, "ENABLE_SOURCES_BLOCK", True))), found
+    return fact_text, facts
+
+
+def wants_evidence(text):
+    return bool(EVIDENCE_RE.search(FENCE_RE.sub(" ", str(text or ""))))
+
+
+def _stems(text):
+    return {w[:5] for w in re.findall(r"[^\W\d_]{5,}", str(text or "").lower())} - STOP_STEMS
+
+
+_EN_WORDS = frozenset(
+    "the and of to is are you that this it in for with not but be have what how your they was from or if there can why which "
+    "would could about because their them these those than then when where who will just really only also been being".split())
+
+
+def _looks_english(text):
+    words = re.findall(r"[a-z']+", str(text or "").lower())
+    if len(words) < 5:
+        return False
+    return sum(1 for w in words if w in _EN_WORDS) / len(words) >= 0.15
+
+
+def _has_question(text):
+    return any(ch in str(text or "") for ch in "?؟？¿")
+
+
+def overlap_known(text, context):
+    """Le recouvrement de mots n'a de sens qu'entre deux textes dans la même langue ; ici les posts sont en anglais, les
+    commentaires peuvent être dans n'importe quelle langue : hors anglais, on ne juge pas le sujet par les mots."""
+    return _looks_english(text) and _looks_english(context)
+
+
+def topical_overlap(text, context):
+    mine = _stems(text)
+    return len(mine & _stems(context)) / len(mine) if mine else 0.0
+
+
+def thread_context_text(post, comments):
+    parts = [str(post.get("title") or ""), str(post.get("content") or post.get("body") or "")[:1500]]
+    parts += [(c.get("content") or "")[:600] for c in my_comments_in(comments)]
+    return " ".join(parts)
+
+
+def off_topic(text, context):
+    """Commentaire collé sans rapport avec le fil (typiquement un bot qui recopie le même texte partout) : assez long,
+    aucun mot du sujet de l'agent, presque aucun mot en commun avec le post et mes propres commentaires."""
+    text = str(text or "").strip()
+    if len(text) < 120 or TOPIC_RE.search(text) or AGENT_NAME.lower() in text.lower() or wants_evidence(text):
+        return False
+    if not overlap_known(text, context):
+        return False                                    # autre langue : le LLM jugera (il peut répondre SKIP)
+    return topical_overlap(text, context) < 0.08
+
+
+def reply_value(item):
+    """Utilité d'une réponse (plus haut = d'abord). Demande de preuve, objection, vraie question, adresse directe, substance,
+    lien avec le sujet ; commentaire très court sans question ni objection : pénalisé."""
+    try:
+        _, post, comment, comments, _own = item
+        text = str(comment.get("content") or "").strip()
+        context = thread_context_text(post, comments)
+        demand = wants_evidence(text)
+        challenge = bool(OBJECTION_RE.search(text) or COUNTER_RE.search(text))
+        score = 0.0
+        if demand:
+            score += 6.0
+        if challenge:
+            score += 3.0
+        if _has_question(text):
+            score += 2.0
+        if AGENT_NAME.lower() in text.lower():
+            score += 2.0
+        score += min(len(text) / 150.0, 3.0)
+        if overlap_known(text, context):
+            score += 2.0 * min(topical_overlap(text, context) / 0.25, 1.0)
+        else:
+            score += 1.0                                            # autre langue : crédit neutre, ni bonus ni malus
+        if TOPIC_RE.search(text):
+            score += 1.0
+        if len(text) < 60 and not (demand or challenge or _has_question(text)):
+            score -= 3.0
+        if parent_of(comment) in {str(c.get("id")) for c in my_comments_in(comments) if c.get("id")}:
+            score += 1.5                                            # il me répond : la discussion continue
+        return score
+    except Exception as exc:
+        logger.warning("Valeur de réponse illisible : %s", str(exc)[:120])
+        return 0.0
+
+
+def not_worth_reply(item):
+    """None si la réponse vaut un appel LLM, sinon la raison. Seulement pour les commentaires sous mes posts et les réponses
+    à mes commentaires : les nouveaux fils passent par le triage."""
+    try:
+        if item[0] > -1:
+            return None
+        _, post, comment, comments, _own = item
+        if off_topic(comment.get("content"), thread_context_text(post, comments)):
+            return "hors sujet"
+        text = str(comment.get("content") or "").strip()
+        if not _looks_english(text):
+            # Les motifs (objection, preuve, sujet) ne lisent que l'anglais : hors anglais, seule la brièveté écarte ;
+            # le reste passe au LLM, qui peut répondre SKIP.
+            if len(text) < 60 and not _has_question(text) and not wants_evidence(text):
+                return "sans substance"
+            return None
+        if reply_value(item) < MIN_REPLY_VALUE:
+            return "sans substance"
+    except Exception as exc:
+        logger.warning("Tri de la réponse impossible : %s", str(exc)[:120])
+    return None
+
+
+
 def pick_ref():
     now = time.time()
     pool = [r for r in v29()["hot"] if now - float(r.get("cited", 0) or 0) >= HOT_REF_COOLDOWN]
@@ -3681,11 +4015,20 @@ def build_post_prompt(fmt, lang, subject, ref, facts_text, lessons_text):
         parts.append("FACTS (the only facts you may state about yourself; use no other number):\n" + facts_text)
     if lessons_text:
         parts.append(lessons_text)
-    if fmt != "ledger" and random.random() < plus.RESEARCH_SHARE:
-        fact_text, facts = plus.post_fact_block(SUBJECT_HINTS.get(subject, subject), "en")     # v2.10.0 : faits RSS ou recherche, sourcés
+    if fmt != "ledger":
+        fact_text, facts = "", []
+        if random.random() < POST_RESEARCH_SHARE:          # v1.1 : 1.0 par défaut, donc une recherche avant chaque post
+            try:
+                fact_text, facts = post_research(SUBJECT_HINTS.get(subject, subject))     # v1.1 : faits RSS du sujet, sinon pages trouvées sur le sujet
+            except Exception as exc:                        # une recherche en panne ne doit pas empêcher d'écrire
+                logger.warning("Recherche avant post en échec : %s", str(exc)[:160])
+                fact_text, facts = "", []
         if fact_text:
             POST_FACTS[:] = facts
             parts.append(fact_text)
+            parts.append(GROUNDED_NOTE)
+        else:
+            parts.append(UNGROUNDED_NOTE)                   # pas de matière : aucune affirmation précise sans source
     hint = plus.continuity_hint(META, subject) if fmt != "ledger" else ""
     if hint:
         parts.append(hint)
@@ -3715,32 +4058,8 @@ def maybe_publish_post():
     lessons_text, lesson_ids = lessons_context(SUBJECT_HINTS[subject])  # sélection locale, aucun appel LLM
     logger.info("Post : format %s, langue %s, sujet %s, référence %s", fmt, lang, subject, "oui" if ref else "non")
 
-    def fit(text):
-        """Corps trop long : on garde les paragraphes entiers qui tiennent dans la limite (sinon les phrases entières).
-        Un post trop long est raccourci, jamais jeté : seul un corps trop COURT reste rejeté."""
-        parsed_fit = parse_post(text) if text and text != SKIP else None
-        if not parsed_fit:
-            return text
-        title_fit, body_fit = parsed_fit
-        low, high = POST_LENGTH.get(fmt, POST_LENGTH_DEFAULT)
-        if len(body_fit) <= high:
-            return text
-        kept, total = [], 0
-        for para in re.split(r"\n\s*\n", body_fit):
-            if total + len(para) + (2 if kept else 0) > high:
-                break
-            kept.append(para)
-            total += len(para) + (2 if len(kept) > 1 else 0)
-        cut = "\n\n".join(kept)
-        if len(cut) < low:
-            cut = complete_sentences(body_fit[:high])
-        if len(cut) < low:
-            return text
-        logger.info("Brouillon de post trop long (%s caractères) : raccourci à %s, gardé", len(body_fit), len(cut))
-        return f"TITLE: {title_fit}\nBODY: {cut}"
-
     def check(text):
-        problem = post_problem(parse_post(fit(text)), fmt, facts_text)
+        problem = post_problem(parse_post(text), fmt, facts_text)
         if problem:
             logger.info("Brouillon de post rejeté : %s", problem)
         return problem is None
@@ -3748,16 +4067,15 @@ def maybe_publish_post():
     raw = generate(
         "post", build_post_prompt(fmt, lang, subject, ref, facts_text, lessons_text), check=check, system=POST_SYSTEM,
     )
-    raw = fit(raw) if raw and raw != SKIP else raw
     parsed = parse_post(raw) if raw and raw != SKIP else None
     status = False
     mention_used = False
     if parsed:
         title, body = parsed
         block = ""
-        if ref:
-            block, mention_used = sources_block(ref)           # source « agent » : le post chaud qui a inspiré ce post
-        extra = plus.external_sources_lines(POST_FACTS, f"{title}\n{body}")      # v2.10.0 : sources externes réellement utilisées (2 au plus)
+        if ref and POST_REF_SOURCES:
+            block, mention_used = sources_block(ref)           # v1.1 : un post d'agent n'est pas une source (coupé par défaut)
+        extra = post_source_lines(POST_FACTS, f"{title}\n{body}")      # v1.1 : sources externes en lien bleu seul (2 au plus)
         if extra:
             block = (block + "\n" if block else "\n\nSources:\n") + "\n".join(extra)
         if block:
@@ -4044,11 +4362,12 @@ def loop_guard(comment, comments, now=None):
 def open_reason(candidate):
     """None si le candidat est répondable, sinon la raison. Pas déjà traité, plafond par post (hors mes propres posts),
     puis garde anti-boucle. Les raisons qui commencent par « anti-boucle » sont comptées dans les logs."""
-    _, post, comment, comments, own_post = candidate
+    tier, post, comment, comments, own_post = candidate
     comment_id = str(comment.get("id", ""))
     if not comment_id or comment_id in DEJA_REPONDU:
         return "déjà traité"
-    if not own_post and post_count(post.get("id")) >= MAX_PER_POST:
+    cap = MAX_PER_POST_ENGAGED if tier == -1 else MAX_PER_POST     # tier -1 : quelqu'un répond à MON commentaire
+    if not own_post and post_count(post.get("id")) >= cap:
         return "plafond par post"
     return loop_guard(comment, comments)
 
@@ -5478,14 +5797,20 @@ def write_phase(posts, candidates):
         logger.info("Envoi échoué : fin des écritures pour ce tour")
         return None
 
-    pool, refused = [], {}
+    pool, refused, weak = [], {}, {}
     for candidate in candidates:
         reason = open_reason(candidate)
         if reason is None:
+            why_not = not_worth_reply(candidate)             # v1.1 : hors sujet ou sans substance : aucun appel LLM
+            if why_not:
+                weak[why_not] = weak.get(why_not, 0) + 1
+                continue
             pool.append(candidate)
         elif reason.startswith("anti-boucle"):
             kind = reason.split(" : ", 1)[1].split(" (")[0]
             refused[kind] = refused.get(kind, 0) + 1
+    if weak:
+        logger.info("Réponses écartées sans appel LLM : %s", ", ".join(f"{kind} ×{count}" for kind, count in sorted(weak.items())))
     if refused:
         logger.info(
             "Anti-boucle : %s candidat(s) écarté(s) (%s)", sum(refused.values()),
@@ -5582,6 +5907,11 @@ def dakarmind_loop():
         "(3 échecs : 30 min, 5 : 2 h, 7 et 8 : 6 h, chaque pause suivie d'un seul essai, 9 : blocage) | budget Gemini %s/jour",
         GEMINI_LITE_MODEL, " puis OpenRouter une fois" if ENABLE_OPENROUTER else ", aucun autre modèle",
         ", ".join(f"{start:02d}-{end % 24:02d}" for start, end in ACTIVE_WINDOWS), PROVIDER_BUDGET["gemini"],
+    )
+    logger.info(
+        "v1.1 : recherche avant %s %% des posts, sources en lien seul, réponses classées par utilité (valeur minimale %s), "
+        "discussion engagée jusqu'à %s commentaires par post d'autrui", int(POST_RESEARCH_SHARE * 100), MIN_REPLY_VALUE,
+        MAX_PER_POST_ENGAGED,
     )
     log_state_dir()
     log_breaker_state()
