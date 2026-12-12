@@ -294,10 +294,11 @@ def provider_key(name):
 # Maximum 3 couples par tâche et par tour. Depuis la v2.8.1, GEMINI_LITE_MODEL est RÉSERVÉ aux défis : un échec ou un
 # cooldown de Lite sur un post ne peut plus le rendre indisponible pour le défi qui suit (cause observée le 22/11 à
 # 23:10, où le 503 de Lite sur un post a envoyé le défi vers le secours OpenRouter). Groq prend le relais des posts.
+OPENROUTER_ROUTE = [("openrouter", "nvidia/nemotron-3-ultra-550b-a55b:free")] if ENABLE_OPENROUTER else []
 TASK_ROUTES = {
     # Triage et réponses : Groq, puis Cohere en 3e position (Gemini Lite est réservé aux défis).
-    "triage": [("groq", GROQ_FAST_MODEL), ("groq", GROQ_STRONG_MODEL), ("cohere", COHERE_FAST_MODEL)],
-    "reply": [("groq", GROQ_FAST_MODEL), ("groq", GROQ_STRONG_MODEL), ("cohere", COHERE_FAST_MODEL)],
+    "triage": [("groq", GROQ_FAST_MODEL), ("groq", GROQ_STRONG_MODEL), ("gemini", GEMINI_POST_MODEL)] + OPENROUTER_ROUTE + [("cohere", COHERE_FAST_MODEL)],
+    "reply": [("groq", GROQ_FAST_MODEL), ("groq", GROQ_STRONG_MODEL), ("gemini", GEMINI_POST_MODEL)] + OPENROUTER_ROUTE + [("cohere", COHERE_FAST_MODEL)],
     "post": [("gemini", GEMINI_POST_MODEL), ("groq", GROQ_STRONG_MODEL)],
     # Défis : Gemini Lite SEUL dans la route principale (pas de consensus, pas de Groq). Si Lite échoue ou est
     # indisponible : un seul appel de secours OpenRouter (ci-dessous) tant que ENABLE_OPENROUTER est vrai ; sinon, ou si
@@ -2652,7 +2653,8 @@ def handle_error(task, provider, model, exc, started=None):
             label = "429 amont (ce modèle seulement)"
         # Gemini : les quotas sont PAR MODÈLE (…PerModel…). Un 429 sur le modèle des posts ne bloque donc pas Lite,
         # dont dépend la création de tout contenu (défis). Seules les erreurs de clé restent au niveau du fournisseur.
-        if provider == "gemini":
+        # Groq aussi : ses limites sont par modèle, un 429 sur gpt-oss-20b ne doit pas bloquer gpt-oss-120b.
+        if provider in ("gemini", "groq"):
             whole_provider = False
             label += " (ce modèle seulement)"
     elif code in (401, 403):
