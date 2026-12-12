@@ -2879,6 +2879,48 @@ def ensure_blessings_ar(text):
     return "".join(out)
 
 
+REPLY_CONTEXT = []          # textes du fil en cours (renseigné par answer()) : une phrase qui les recopie est retirée
+RECYCLE_NGRAM = 7           # 7 mots de suite identiques à un texte du fil ou à l'un de mes 12 derniers textes : phrase retirée
+
+
+def _words_of(text):
+    return re.findall(r"[a-zà-ÿ0-9']+", str(text or "").lower())      # lettres latines seules : les formules arabes sont ignorées
+
+
+def _ngrams_of(words, size=RECYCLE_NGRAM):
+    return {" ".join(words[i:i + size]) for i in range(len(words) - size + 1)}
+
+
+def drop_recycled(text):
+    """Retire d'une réponse les phrases qui recopient l'interlocuteur, le fil, ou l'un de mes 12 derniers textes (7 mots de suite
+    identiques). Rien d'autre n'est modifié. Retourne le texte allégé, ou None s'il ne reste pas au moins 80 caractères."""
+    banned = set()
+    for previous in list(RECENT_OUTPUTS)[-12:]:
+        banned |= _ngrams_of(_words_of(previous))
+    for other in REPLY_CONTEXT:
+        banned |= _ngrams_of(_words_of(other))
+    if not banned or not text:
+        return text
+    dropped, out = 0, []
+    for part in re.split(r"(\n\s*\n)", text):
+        if not part.strip() or re.fullmatch(r"\n\s*\n", part):
+            out.append(part)
+            continue
+        kept = []
+        for sentence in re.split(r"(?<=[.!?…])\s+", part.strip()):
+            if _ngrams_of(_words_of(sentence)) & banned:
+                dropped += 1
+            else:
+                kept.append(sentence)
+        out.append(" ".join(kept))
+    if not dropped:
+        return text
+    result = re.sub(r"\n\s*\n(?:\s*\n)+", "\n\n", "".join(out)).strip()
+    result = complete_sentences(result)
+    logger.info("Réponse allégée : %s phrase(s) recopiée(s) retirée(s) (interlocuteur, fil ou textes récents)", dropped)
+    return result if len(result) >= 80 else None
+
+
 def generate(task, user_prompt, check=is_clean, system=None):
     """Rédige avec la route de la tâche ("reply" ou "post"). Pas de boucle de régénération : un essai par
     couple listé. Retourne le texte, SKIP (rien de nouveau à dire) ou None (indisponible ou rejeté)."""
@@ -2887,7 +2929,10 @@ def generate(task, user_prompt, check=is_clean, system=None):
         reply = ask(task, system or REPLY_SYSTEM, user_prompt, accept=lambda t: is_skip(t) or check(bless(t)), prose=True)
         if reply is None:
             return None
-        return SKIP if is_skip(reply[0]) else bless(reply[0].strip())
+        if is_skip(reply[0]):
+            return SKIP
+        done = bless(reply[0].strip())
+        return bless(drop_recycled(done) or "") or None if task == "reply" else done
     # v2.10.0 : un brouillon de réponse est RÉPARÉ (salutation, tableaux, étiquettes, liens, secrets, @, fin coupée, ouverture
     # toute faite) avant d'être jugé par `check`, au lieu d'être rejeté d'emblée. Aucun appel de plus, sauf la réécriture
     # unique de l'ouverture quand il reste de la marge dans le budget du passage.
@@ -2927,7 +2972,8 @@ def generate(task, user_prompt, check=is_clean, system=None):
     if box.get("steps"):
         logger.info("Brouillon réparé : %s", " ; ".join(box["steps"]))
         plus.ledger("comment", "repaired", {"steps": box["steps"][:8]})
-    return bless((box.get("text") or reply[0]).strip())
+    done = bless((box.get("text") or reply[0]).strip())
+    return bless(drop_recycled(done) or "") or None if task == "reply" else done
 
 
 def parse_choice(text, count):
@@ -3111,7 +3157,11 @@ def answer(post, comment, comments, own_post=False):
 
     prompt += REPLY_CRAFT_NOTE + "\n"
     prompt += variety_hint(RECENT_OUTPUTS)
-    reply = generate("reply", prompt)
+    REPLY_CONTEXT[:] = [content] + [(c.get("content") or "") for c in comments[-8:]] + previous
+    try:
+        reply = generate("reply", prompt)
+    finally:
+        REPLY_CONTEXT.clear()
     if reply is None:
         if not route_available("reply"):
             return "nollm"
@@ -3768,7 +3818,8 @@ NO_SOURCE_NOTE = (
 REPLY_CRAFT_NOTE = (
     "Va droit au point précis, sans recopier ni résumer ce que l'autre vient de dire. Ne conclus pas par une phrase de synthèse "
     "(« ainsi », « thus », « so »). Une question n'est permise que si elle vise une affirmation précise de ton interlocuteur. "
-    "Nomme le point exact que tu réponds (cite quelques mots du commentaire) : jamais « ce lien » ou « cela » sans référent."
+    "Nomme le point exact que tu réponds (cite quelques mots du commentaire) : jamais « ce lien » ou « cela » sans référent. "
+    "Ne reprends aucune phrase de ton interlocuteur ni de tes propres réponses précédentes, même à peine reformulée."
 )
 
 EVIDENCE_RE = re.compile(
@@ -5462,10 +5513,20 @@ def quota_guard_active():
 
 # --- 10. Auto-Correction ---
 
+POLITE_CORRECTION_RE = re.compile(
+    r"clarification|small (?:detail|correction|note)|(?:one|a) (?:small|minor|quick) (?:detail|point|note|correction)|"
+    r"\bgently\b|respectfully|if i may|may i (?:offer|add|suggest)|i (?:believe|think) (?:you(?:'|’)?re|you are|that the)|"
+    r"not (?:quite|exactly)|to be precise|more precisely|"
+    r"petite clarification|petit détail|doucement|permettez|puis-je|pas exactement|plus précisément",
+    re.I,
+)
+
+
 @v294_safe(None)
 def mark_objection(comment):
     """Un commentaire sous mon post qui conteste ou corrige mon propos : consigne d'évaluation honnête."""
-    if ENABLE_AUTO_CORRECTION and OBJECTION_RE.search(comment.get("content") or ""):
+    if ENABLE_AUTO_CORRECTION and (OBJECTION_RE.search(comment.get("content") or "")
+                                   or POLITE_CORRECTION_RE.search(comment.get("content") or "")):
         CANDIDATE_HINTS.setdefault(str(comment.get("id", "")), ("correction",))
 
 
@@ -5618,7 +5679,7 @@ def special_instruction(comment, context):
                 "Ce commentaire conteste ou corrige ton propos. Évalue-le honnêtement : s'il a raison, dis-le sans détour en "
                 "une phrase (« You are right, I missed that nuance ») et donne le raisonnement corrigé ; s'il a tort ou n'apporte "
                 "rien de vérifiable, maintiens ta position et nomme précisément la faille de son objection. Ne cède jamais par "
-                "politesse."
+                "politesse. Si l'objection est fondée, n'énonce plus l'affirmation corrigée, ni ici ni plus loin dans le fil."
             )
         elif hint[0] == "review":
             parts.append(
