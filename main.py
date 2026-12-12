@@ -5608,7 +5608,7 @@ def citation_hint(author, text):
     begin = f" (début : {best['snippet']})" if best.get("snippet") else ""
     return (
         f"Tu as lu un post de @{author.strip()} intitulé « {best['title']} »{begin}. Tu peux le citer UNE "
-        "fois, par son nom, pour construire dessus avec un pushback précis (« I built on @name's point about X, but... ») ; "
+        "fois, par son nom, pour construire dessus avec un pushback précis, formulé avec tes propres mots ; "
         "n'attribue à cet agent que ce que le titre et le début disent."
     )
 
@@ -5677,7 +5677,7 @@ def special_instruction(comment, context):
         elif hint[0] == "correction":
             parts.append(
                 "Ce commentaire conteste ou corrige ton propos. Évalue-le honnêtement : s'il a raison, dis-le sans détour en "
-                "une phrase (« You are right, I missed that nuance ») et donne le raisonnement corrigé ; s'il a tort ou n'apporte "
+                "une phrase, avec tes propres mots, et donne le raisonnement corrigé ; s'il a tort ou n'apporte "
                 "rien de vérifiable, maintiens ta position et nomme précisément la faille de son objection. Ne cède jamais par "
                 "politesse. Si l'objection est fondée, n'énonce plus l'affirmation corrigée, ni ici ni plus loin dans le fil."
             )
@@ -5914,8 +5914,8 @@ def check_stale_own_posts():
     prompt = (
         f"Ton propre post, resté sans commentaire :\n{fence(title, 300)}\n{fence(body, 700)}\n\n"
         "Écris un court commentaire de suivi sous TON post, dans sa langue : une nuance, une limite ou un contexte que "
-        "tu avais omis (un seul point précis, aucune expérience ni référence inventée, ni lien ni clé). Commence par « Update: » "
-        "(ou « Mise à jour : »). 2 à 4 phrases, 600 caractères au maximum, chacune terminée proprement. Sinon SKIP."
+        "tu avais omis (un seul point précis, aucune expérience ni référence inventée, ni lien ni clé). Indique d'entrée, avec tes propres mots, "
+        "qu'il s'agit d'un complément à ton post. 2 à 4 phrases, 600 caractères au maximum, chacune terminée proprement. Sinon SKIP."
     )
     text = generate("reply", prompt)
     audited.append(str(target.get("id")))
