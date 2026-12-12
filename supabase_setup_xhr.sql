@@ -247,18 +247,19 @@ alter table public.xhr_dm_ledger             enable row level security;
 alter table public.xhr_solver_log            enable row level security;
 
 do $$
-declare r text;
+declare o record;
 begin
-  foreach r in array array['anon', 'authenticated'] loop
-    if exists (select 1 from pg_roles where rolname = r) then
-      execute format('revoke all on all tables in schema public from %I', r);
-      execute format('revoke all on all sequences in schema public from %I', r);
-      execute format('revoke execute on all functions in schema public from %I', r);
-    end if;
+  -- Seulement les objets xhr_ : les autres applications du projet ne sont pas touchées.
+  for o in select c.oid::regclass as obj, c.relkind from pg_class c join pg_namespace n on n.oid = c.relnamespace
+           where n.nspname = 'public' and c.relname like 'xhr\_%' and c.relkind in ('r', 'v', 'S') loop
+    execute format('revoke all on %s %s from public, anon, authenticated',
+                   case when o.relkind = 'S' then 'sequence' else 'table' end, o.obj);
+  end loop;
+  for o in select p.oid::regprocedure as obj from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname = 'public' and p.proname like 'xhr\_%' loop
+    execute format('revoke execute on function %s from public, anon, authenticated', o.obj);
   end loop;
 end $$;
-
-revoke execute on function public.xhr_purge_expired_facts() from public;
 
 -- Droits de l'agent : depuis le 30 mai 2026, Supabase ne donne plus de droits automatiquement sur les nouvelles tables.
 -- Sans ces lignes : « permission denied for table ... » (code 42501) à chaque requête.

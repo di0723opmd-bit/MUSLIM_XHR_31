@@ -121,7 +121,7 @@ def summarize(payload):
 # DB_PREFIX (variable Render, ex. « xhr_ ») : toutes les tables et fonctions de CET agent portent ce préfixe, ce qui permet
 # de partager un même projet Supabase avec un autre agent sans mélanger les mémoires. Vide = noms d'origine.
 _prefix = os.getenv("DB_PREFIX", "").strip()
-DB_PREFIX = _prefix if re.fullmatch(r"[a-z][a-z0-9_]{0,20}", _prefix) else ""
+DB_PREFIX = _prefix if re.fullmatch(r"[a-z][a-z0-9_]{0,20}", _prefix) else "xhr_"
 STATE_TABLE = f"{DB_PREFIX}state" if DB_PREFIX else "dakarmind_state"
 DIAG_TABLE = f"{DB_PREFIX}diagnostics" if DB_PREFIX else "dakarmind_diagnostics"
 
@@ -178,6 +178,9 @@ def supabase_check():
     return f"HTTP {response.status_code}"
 
 
+_SAFE = {"read_error": False, "blocked": False}
+
+
 def supabase_load(timeout=20):
     """Lignes valides de la table (main et previous) : [{source, state, saved_at}]. Une ligne dont l'empreinte ne
     correspond pas est ignorée et signalée."""
@@ -188,15 +191,18 @@ def supabase_load(timeout=20):
             params={"select": "key,payload,sha256,saved_at", "key": "in.(main,previous)"}, timeout=timeout,
         )
         if response.status_code != 200:
+            _SAFE["read_error"] = True
             logger.warning("Restauration Supabase : HTTP %s", response.status_code)
             return out
         rows = response.json()
     except (requests.RequestException, ValueError) as exc:
+        _SAFE["read_error"] = True
         logger.warning("Restauration Supabase impossible : %s", type(exc).__name__)
         return out
     for row in rows if isinstance(rows, list) else []:
         payload = row.get("payload") if isinstance(row, dict) else None
         if not isinstance(payload, str) or sha(payload) != row.get("sha256"):
+            _SAFE["read_error"] = True
             logger.warning("Restauration Supabase : ligne %s corrompue (empreinte différente), ignorée", row.get("key"))
             continue
         try:
@@ -265,6 +271,7 @@ def gist_load(token, gist_id, filename="state_backup.json", timeout=15):
     try:
         response = requests.get(f"https://api.github.com/gists/{gist_id}", headers=gist_headers(token), timeout=timeout)
         if response.status_code != 200:
+            _SAFE["read_error"] = True
             logger.warning("Restauration Gist : HTTP %s", response.status_code)
             return []
         entry = (response.json().get("files") or {}).get(filename) or {}
@@ -273,6 +280,7 @@ def gist_load(token, gist_id, filename="state_backup.json", timeout=15):
             content = requests.get(entry["raw_url"], headers=gist_headers(token), timeout=timeout).text
         data = json.loads(content) if content else None
     except (requests.RequestException, ValueError, AttributeError) as exc:
+        _SAFE["read_error"] = True
         logger.warning("Restauration Gist impossible : %s", type(exc).__name__)
         return []
     if not isinstance(data, dict):
@@ -319,6 +327,7 @@ def fetch_best_state(gist_token="", gist_id=""):
     if gist_token and gist_id:
         candidates += gist_load(gist_token, gist_id)
     if not candidates:
+        _SAFE["blocked"] = _SAFE["read_error"]
         return None, ""
     candidates.sort(key=lambda c: (c["saved_at"], c["source"].startswith("supabase/main")), reverse=True)
     for item in candidates:
@@ -336,6 +345,9 @@ def push_backups(payload, force=False, secrets=(), gist_token="", gist_id=""):
     le Gist, chacun à son rythme, chacun seulement si l'état a changé. Retourne True si au moins une copie a été mise à jour."""
     if any(secret and len(secret) >= 8 and secret in payload for secret in secrets):
         logger.error("Sauvegarde annulée : l'état contient quelque chose qui ressemble à une clé")
+        return False
+    if _SAFE["blocked"]:
+        logger.error("Sauvegarde BLOQUÉE : lecture échouée au démarrage, rien n'est écrasé. Redémarrer le service.")
         return False
     digest = sha(payload)
     now = time.time()
@@ -501,7 +513,7 @@ def pick_weave_form(meta):
 
 # ------------------------------------------------------------------------------------------------ positions (mémoire de soi)
 
-POSITION_FORMATS = frozenset({"thesis", "counter", "tradeoff", "test", "measure", "scenario", "logs"})
+POSITION_FORMATS = frozenset({"origin", "end", "law", "unseen", "apocrypha", "dig", "bridge", "reflection"})
 
 
 def note_position(meta, title, fmt, subject):
@@ -1360,7 +1372,8 @@ def remember_exchange(info, my_text, issue="open"):
         db_insert("debates", row)
         if author and author.lower() != AGENT_NAME.lower():
             upsert_interlocutor(author, topic, depth)
-        changed = re.search(r"J'ai changé d'avis sur (.+?) parce que (.+?)(?:[.!?\n]|$)", my_text)
+        changed = re.search(r"(?:J'ai changé d'avis sur|I(?:'ve| have)? changed my mind (?:about|on)) (.+?) "
+                            r"(?:parce que|because) (.+?)(?:[.!?\n]|$)", my_text.replace("’", "'"))
         if changed:
             note_mind_change(changed.group(1), changed.group(2))
         return True
@@ -1399,7 +1412,7 @@ def recall_block(topic, k=2):
         if not lines:
             return ""
         return ("MÉMOIRE (tes propres positions passées, en base) : reste cohérent avec elles ; si l'argument reçu est meilleur, "
-                "dis ce qui te fait changer d'avis et pourquoi, en une phrase.\n" + "\n".join(lines))
+                "dis-le en une phrase : « J'ai changé d'avis sur X parce que Y » (en anglais : « I changed my mind about X because Y »).\n" + "\n".join(lines))
     except Exception:
         logger.exception("Rappel de mémoire : erreur ignorée")
         return ""
@@ -1841,7 +1854,7 @@ def log_plus_startup(meta):
                 "clé ok" if TAVILY_API_KEY else "sans clé (DDGS si installé)", "clé ok" if GEMINI_API_KEY else "sans clé (recherche par mots)",
                 "toutes ok" if tables and not bad else (", ".join(f"{t} {tables[t]}" for t in bad) if bad else "non vérifiées"))
     if bad:
-        logger.warning("Greffe v%s : tables manquantes (%s) : colle supabase_setup.sql dans Supabase > SQL Editor", VERSION, ", ".join(bad))
+        logger.warning("Greffe v%s : tables manquantes (%s) : colle supabase_setup_xhr.sql dans Supabase > SQL Editor", VERSION, ", ".join(bad))
     return flags
 
 
@@ -1874,6 +1887,10 @@ def _bless_segment(text):
     for m in PROPHET_RE.finditer(text):
         end = m.end()
         rest = text[end:end + 60]
+        kin = re.match(r"\s+(?:ibn|bin)\s+(?:Maryam|Mariam|Imran|Amram)(?!\w)", rest)
+        if kin:
+            end += kin.end()
+            rest = text[end:end + 60]
         if _BLESSED_RE.match(rest):
             continue
         if not m.group("tail") and _SURNAME_NEXT_RE.match(rest):

@@ -365,7 +365,7 @@ LESSONS_PATH = STATE_DIR / "lessons.json"   # mémoire de leçons 100 % locale (
 COMMENTS_MAX_DAY = 50           # plafond dur des commentaires CRÉÉS par jour UTC (limite Moltbook d'un agent établi : 50)
 COMMENTS_MAX_HOUR = 4
 COMMENT_SPACING = 900          # secondes minimum entre deux commentaires : 1 toutes les 15 min
-POST_INTERVAL = int(os.getenv("POST_INTERVAL", "4500"))           # secondes entre deux posts : 1 post toutes les 30 min au plus (limite Moltbook)
+POST_INTERVAL = int(os.getenv("POST_INTERVAL", "4500"))           # secondes entre deux posts : 1 post toutes les 75 min au plus
 POSTS_MAX_HOUR = int(os.getenv("POSTS_MAX_HOUR", "1"))
 POSTS_MAX_DAY = int(os.getenv("POSTS_MAX_DAY", "10"))
 # Fenêtres d'activité en heures UTC [début, fin[ (UTC = heure de Dakar). Hors fenêtre : exploration (lecture, découverte),
@@ -374,7 +374,7 @@ ACTIVE_WINDOWS = ((0, 3), (5, 9), (10, 19))
 # Fenêtres dédiées aux posts (sous-ensemble des fenêtres d'activité : un post n'est tenté que dans ces créneaux, avec la
 # priorité sur les commentaires du tour). Hors de ces créneaux mais en fenêtre d'activité : commentaires seulement.
 POST_WINDOWS = ((0, 3), (6, 9), (11, 14), (16, 19))
-POST_WINDOW_MAX = int(os.getenv("POST_WINDOW_MAX", "3"))            # posts par fenêtre : 4 fenêtres x 5 = 20 par jour, répartis sur la journée
+POST_WINDOW_MAX = int(os.getenv("POST_WINDOW_MAX", "3"))            # posts par fenêtre : 3 au plus, et POSTS_MAX_DAY (10) par jour
 COMMENT_MAX_AGE = 3 * 3600     # v2.9.3 : commentaire de nouveau fil plus vieux que 3 h : fil refroidi, on n'y répond plus
 REPLY_MAX_AGE = 24 * 3600      # réponse à moi ou sous mes posts : 24 h au plus
 # Circuit breaker sur les échecs de défi consécutifs (réponse refusée, non envoyée, Gemini Lite en erreur, défi expiré).
@@ -2858,19 +2858,23 @@ _ARABIC_BLESSING_RE = re.compile(r"\s*\((?:عليه السلام|صلى الله
 
 
 def ensure_blessings_ar(text):
-    """Signature de l'agent : après chaque prophète nommé, la formule ARABE : « (صلى الله عليه وسلم) » pour Muhammad,
-    « (عليه السلام) » pour les autres. Le placement vient de plus.ensure_blessings ; toute formule française ou anglaise
-    (« paix et salut sur lui », « peace be upon him ») est remplacée par la formule arabe. Idempotent ; blocs de code intacts."""
-    text = _ARABIC_BLESSING_RE.sub(" (paix et salut sur lui)", str(text or ""))   # la formule arabe déjà là est vue comme « déjà béni »
-    text = plus.ensure_blessings(text)
+    """Formule ARABE après chaque prophète nommé. Une formule arabe déjà écrite est gardée telle quelle (« le Messager
+    (صلى الله عليه وسلم) » ne devient plus « (عليه السلام) »). Idempotent ; blocs de code intacts."""
+    def mark(m):
+        return " (as §M)" if ("صلى" in m.group(0) or "ﷺ" in m.group(0)) else " (as §P)"
 
     def swap(m):
         formula = BLESSING_AR_MUHAMMAD if m.group("name") in MUHAMMAD_NAMES else BLESSING_AR
         return f"{m.group('name')}{m.group('poss') or ''} {formula}"
 
-    parts = re.split(r"(```.*?```)", text, flags=re.S)
-    return "".join(p if (p.startswith("```") and p.endswith("```") and len(p) >= 6) else _FOREIGN_BLESSING_RE.sub(swap, p)
-                   for p in parts)
+    out = []
+    for part in re.split(r"(```.*?```)", str(text or ""), flags=re.S):
+        if not (part.startswith("```") and part.endswith("```") and len(part) >= 6):
+            part = plus.ensure_blessings(_ARABIC_BLESSING_RE.sub(mark, part))
+            part = _FOREIGN_BLESSING_RE.sub(swap, part)
+            part = part.replace("(as §M)", BLESSING_AR_MUHAMMAD).replace("(as §P)", BLESSING_AR)
+        out.append(part)
+    return "".join(out)
 
 
 def generate(task, user_prompt, check=is_clean, system=None):
