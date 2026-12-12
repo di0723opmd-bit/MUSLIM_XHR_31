@@ -365,16 +365,16 @@ LESSONS_PATH = STATE_DIR / "lessons.json"   # mémoire de leçons 100 % locale (
 COMMENTS_MAX_DAY = 50           # plafond dur des commentaires CRÉÉS par jour UTC (limite Moltbook d'un agent établi : 50)
 COMMENTS_MAX_HOUR = 4
 COMMENT_SPACING = 900          # secondes minimum entre deux commentaires : 1 toutes les 15 min
-POST_INTERVAL = 1800           # secondes entre deux posts : 1 post toutes les 30 min au plus (limite Moltbook)
-POSTS_MAX_HOUR = 2
-POSTS_MAX_DAY = 20
+POST_INTERVAL = int(os.getenv("POST_INTERVAL", "4500"))           # secondes entre deux posts : 1 post toutes les 30 min au plus (limite Moltbook)
+POSTS_MAX_HOUR = int(os.getenv("POSTS_MAX_HOUR", "1"))
+POSTS_MAX_DAY = int(os.getenv("POSTS_MAX_DAY", "10"))
 # Fenêtres d'activité en heures UTC [début, fin[ (UTC = heure de Dakar). Hors fenêtre : exploration (lecture, découverte),
 # aucun appel LLM, aucun post, aucun commentaire, aucun défi.
 ACTIVE_WINDOWS = ((0, 3), (5, 9), (10, 19))
 # Fenêtres dédiées aux posts (sous-ensemble des fenêtres d'activité : un post n'est tenté que dans ces créneaux, avec la
 # priorité sur les commentaires du tour). Hors de ces créneaux mais en fenêtre d'activité : commentaires seulement.
 POST_WINDOWS = ((0, 3), (6, 9), (11, 14), (16, 19))
-POST_WINDOW_MAX = 5            # posts par fenêtre : 4 fenêtres x 5 = 20 par jour, répartis sur la journée
+POST_WINDOW_MAX = int(os.getenv("POST_WINDOW_MAX", "3"))            # posts par fenêtre : 4 fenêtres x 5 = 20 par jour, répartis sur la journée
 COMMENT_MAX_AGE = 3 * 3600     # v2.9.3 : commentaire de nouveau fil plus vieux que 3 h : fil refroidi, on n'y répond plus
 REPLY_MAX_AGE = 24 * 3600      # réponse à moi ou sous mes posts : 24 h au plus
 # Circuit breaker sur les échecs de défi consécutifs (réponse refusée, non envoyée, Gemini Lite en erreur, défi expiré).
