@@ -443,7 +443,7 @@ GROQ_MAX_TOKENS_CHALLENGE = env_int("GROQ_MAX_TOKENS_CHALLENGE", 2000)
 GEMINI_MAX_TOKENS_CHALLENGE = env_int("GEMINI_MAX_TOKENS_CHALLENGE", 2000)
 MAX_TOKENS_CHALLENGE = env_int("OPENROUTER_MAX_TOKENS_CHALLENGE", 2000)
 TASK_MAX_TOKENS = {
-    "triage": GROQ_MAX_TOKENS_TRIAGE, "reply": GROQ_MAX_TOKENS_REPLY, "post": 1800, "challenge": GROQ_MAX_TOKENS_CHALLENGE,
+    "triage": GROQ_MAX_TOKENS_TRIAGE, "reply": GROQ_MAX_TOKENS_REPLY, "post": 4000, "challenge": GROQ_MAX_TOKENS_CHALLENGE,
 }
 PROVIDER_TASK_MAX_TOKENS = {  # valeurs propres à un fournisseur ; sinon TASK_MAX_TOKENS
     ("gemini", "challenge"): GEMINI_MAX_TOKENS_CHALLENGE,
@@ -3715,8 +3715,32 @@ def maybe_publish_post():
     lessons_text, lesson_ids = lessons_context(SUBJECT_HINTS[subject])  # sélection locale, aucun appel LLM
     logger.info("Post : format %s, langue %s, sujet %s, référence %s", fmt, lang, subject, "oui" if ref else "non")
 
+    def fit(text):
+        """Corps trop long : on garde les paragraphes entiers qui tiennent dans la limite (sinon les phrases entières).
+        Un post trop long est raccourci, jamais jeté : seul un corps trop COURT reste rejeté."""
+        parsed_fit = parse_post(text) if text and text != SKIP else None
+        if not parsed_fit:
+            return text
+        title_fit, body_fit = parsed_fit
+        low, high = POST_LENGTH.get(fmt, POST_LENGTH_DEFAULT)
+        if len(body_fit) <= high:
+            return text
+        kept, total = [], 0
+        for para in re.split(r"\n\s*\n", body_fit):
+            if total + len(para) + (2 if kept else 0) > high:
+                break
+            kept.append(para)
+            total += len(para) + (2 if len(kept) > 1 else 0)
+        cut = "\n\n".join(kept)
+        if len(cut) < low:
+            cut = complete_sentences(body_fit[:high])
+        if len(cut) < low:
+            return text
+        logger.info("Brouillon de post trop long (%s caractères) : raccourci à %s, gardé", len(body_fit), len(cut))
+        return f"TITLE: {title_fit}\nBODY: {cut}"
+
     def check(text):
-        problem = post_problem(parse_post(text), fmt, facts_text)
+        problem = post_problem(parse_post(fit(text)), fmt, facts_text)
         if problem:
             logger.info("Brouillon de post rejeté : %s", problem)
         return problem is None
@@ -3724,6 +3748,7 @@ def maybe_publish_post():
     raw = generate(
         "post", build_post_prompt(fmt, lang, subject, ref, facts_text, lessons_text), check=check, system=POST_SYSTEM,
     )
+    raw = fit(raw) if raw and raw != SKIP else raw
     parsed = parse_post(raw) if raw and raw != SKIP else None
     status = False
     mention_used = False
