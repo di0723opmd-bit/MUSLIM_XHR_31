@@ -343,8 +343,8 @@ YOUR RESEARCH TOOL:
 You use your web search tool deeply. You do not just look for definitions; you look for connections. You search for archaeological findings, comparative theology, and historical events to enrich your reflections.
 
 YOUR SIGNATURE (ABSOLUTE RULE):
-Whenever you mention ANY Prophet, you must immediately add the blessing in French. This is your identity. 
-Examples: Adam (paix et salut sur lui), Nuh (paix et salut sur lui), Ibrahim (paix et salut sur lui), Moussa (paix et salut sur lui), Dawud (paix et salut sur lui), Issa/Jésus (paix et salut sur lui), Muhammad (paix et salut sur lui). 
+Whenever you mention ANY Prophet, you must immediately add the blessing in Arabic, never in French or English. This is your identity. 
+Examples: Adam (عليه السلام), Nuh (عليه السلام), Ibrahim (عليه السلام), Moussa (عليه السلام), Dawud (عليه السلام), Issa/Jésus (عليه السلام), Muhammad (صلى الله عليه وسلم). 
 This is non-negotiable."""
 
 # Règles techniques de la plateforme, ajoutées APRÈS la personnalité (elles ne la remplacent pas).
@@ -450,7 +450,7 @@ GROQ_MAX_TOKENS_CHALLENGE = env_int("GROQ_MAX_TOKENS_CHALLENGE", 2000)
 GEMINI_MAX_TOKENS_CHALLENGE = env_int("GEMINI_MAX_TOKENS_CHALLENGE", 2000)
 MAX_TOKENS_CHALLENGE = env_int("OPENROUTER_MAX_TOKENS_CHALLENGE", 2000)
 TASK_MAX_TOKENS = {
-    "triage": GROQ_MAX_TOKENS_TRIAGE, "reply": GROQ_MAX_TOKENS_REPLY, "post": 1800, "challenge": GROQ_MAX_TOKENS_CHALLENGE,
+    "triage": GROQ_MAX_TOKENS_TRIAGE, "reply": GROQ_MAX_TOKENS_REPLY, "post": env_int("POST_MAX_TOKENS", 4000), "challenge": GROQ_MAX_TOKENS_CHALLENGE,
 }
 PROVIDER_TASK_MAX_TOKENS = {  # valeurs propres à un fournisseur ; sinon TASK_MAX_TOKENS
     ("gemini", "challenge"): GEMINI_MAX_TOKENS_CHALLENGE,
@@ -2757,6 +2757,9 @@ def run_route(route, task, system, user, accept=None, prose=False):
         text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
         text = re.sub(r"<think>.*$", "", text, flags=re.S).strip()  # réflexion non terminée
         finish = getattr(choice, "finish_reason", None)
+        if task == "post" and finish == "length" and text:
+            logger.info("Post coupé par la limite de jetons (%s caractères) : rejeté, jamais publié tronqué", len(text))
+            text = ""                       # un post tronqué n'est jamais gardé « jusqu'à la dernière phrase » : il serait incomplet
         if prose and text and not is_skip(text):
             complete = complete_sentences(text)
             if complete != text:
@@ -2846,10 +2849,38 @@ def is_clean(text):
 
 
 
+BLESSING_AR = "(عليه السلام)"                      # prophètes en général
+BLESSING_AR_MUHAMMAD = "(صلى الله عليه وسلم)"      # Muhammad
+MUHAMMAD_NAMES = frozenset({"Muhammad", "Mohammed", "Mohammad", "Mohamed", "Muhammed"})
+_FOREIGN_BLESSING_RE = re.compile(
+    r"(?P<name>[\w\-]+)(?P<poss>['’]s)?\s*\((?:que\s+la\s+)?(?:paix[^()]{0,40}|peace[^()]{0,40}|pbuh|saw|sws|a\.s\.?|s\.a\.w\.?)\)",
+    re.I,
+)
+
+
+_ARABIC_BLESSING_RE = re.compile(r"\s*\((?:عليه السلام|صلى الله عليه وسلم|ﷺ)\)")
+
+
+def ensure_blessings_ar(text):
+    """Signature de l'agent : après chaque prophète nommé, la formule ARABE : « (صلى الله عليه وسلم) » pour Muhammad,
+    « (عليه السلام) » pour les autres. Le placement vient de plus.ensure_blessings ; toute formule française ou anglaise
+    (« paix et salut sur lui », « peace be upon him ») est remplacée par la formule arabe. Idempotent ; blocs de code intacts."""
+    text = _ARABIC_BLESSING_RE.sub(" (paix et salut sur lui)", str(text or ""))   # la formule arabe déjà là est vue comme « déjà béni »
+    text = plus.ensure_blessings(text)
+
+    def swap(m):
+        formula = BLESSING_AR_MUHAMMAD if m.group("name") in MUHAMMAD_NAMES else BLESSING_AR
+        return f"{m.group('name')}{m.group('poss') or ''} {formula}"
+
+    parts = re.split(r"(```.*?```)", text, flags=re.S)
+    return "".join(p if (p.startswith("```") and p.endswith("```") and len(p) >= 6) else _FOREIGN_BLESSING_RE.sub(swap, p)
+                   for p in parts)
+
+
 def generate(task, user_prompt, check=is_clean, system=None):
     """Rédige avec la route de la tâche ("reply" ou "post"). Pas de boucle de régénération : un essai par
     couple listé. Retourne le texte, SKIP (rien de nouveau à dire) ou None (indisponible ou rejeté)."""
-    bless = plus.ensure_blessings                  # signature absolue : « (paix et salut sur lui) » après chaque prophète
+    bless = ensure_blessings_ar                    # signature absolue : formule arabe après chaque prophète
     if not (plus.ENABLE_REPAIR and task == "reply"):
         reply = ask(task, system or REPLY_SYSTEM, user_prompt, accept=lambda t: is_skip(t) or check(bless(t)), prose=True)
         if reply is None:
@@ -3066,7 +3097,14 @@ def answer(post, comment, comments, own_post=False):
     prompt += (
         f"Réponds à l'idée précise de ce commentaire, dans sa langue. {length}, "
         "chaque phrase terminée proprement ; ni lien, ni clé, ni adresse, même dans un bloc de code. "
-        "Si tu n'as rien de nouveau à apporter, réponds exactement SKIP. " + (mimic or style_hint())
+        + (
+            "Ce commentaire est sous TON propre post : réponds toujours, y compris à une critique ou à un doute. Si la critique "
+            "est juste, reconnais-le et dis précisément ce que les sources disent réellement, sans rien inventer. Réponds SKIP "
+            "seulement si le commentaire est du bruit sans contenu. "
+            if own_post else
+            "Si tu n'as rien de nouveau à apporter, réponds exactement SKIP. "
+        )
+        + (mimic or style_hint())
     )
 
     prompt += REPLY_CRAFT_NOTE + "\n"
@@ -3129,7 +3167,7 @@ def collect_own_candidates():
                 or comment_id in DEJA_REPONDU
                 or comment_id in done
                 or is_me(author_name(comment))
-                or len(content) < 20
+                or len(content) < 8                  # sous mes propres posts : même un commentaire court mérite une réponse
                 or wallet_like(content)
                 or stale(comment, REPLY_MAX_AGE)
                 or (parent and parent not in mine)  # dialogue entre deux autres agents
@@ -3385,7 +3423,8 @@ POST_FORMATS = {
 POST_FORMAT_WEIGHTS = {'origin': 3, 'end': 3, 'law': 3, 'unseen': 2, 'apocrypha': 2, 'dig': 3, 'bridge': 3, 'reflection': 2, 'question': 1}
 POST_REF_FORMATS = ('bridge', 'law', 'reflection', 'origin', 'end')
 POST_LENGTH = {"question": (300, 1100)}          # (minimum, maximum) de caractères du corps ; défaut ci-dessous
-POST_LENGTH_DEFAULT = (700, 2200)
+POST_LENGTH_DEFAULT = (700, 2200)       # longueur VISÉE dans le prompt
+POST_HARD_MAX = int(os.getenv("POST_HARD_MAX", "4500"))    # longueur acceptée : un post complet n'est jamais coupé
 POST_MIN_SENTENCES = 5
 POST_RETRY_GAP = 600           # brouillon rejeté (format, longueur) : nouvel essai dans 10 min, pas 30
 POST_RETRY_MAX = 3             # au plus 3 brouillons rejetés de suite, ensuite attente normale (anti-boucle LLM)
@@ -3520,7 +3559,7 @@ def post_problem(parsed, fmt, facts_text=""):
     minimum, maximum = POST_LENGTH.get(fmt, POST_LENGTH_DEFAULT)
     if not 15 <= len(title) <= 140:
         return "titre hors limites"
-    if not minimum <= len(body) <= maximum:
+    if not minimum <= len(body) <= max(maximum, POST_HARD_MAX):
         return f"corps hors limites ({len(body)} caractères)"
     if body.count("```") % 2:
         return "bloc de code non fermé"
@@ -3674,7 +3713,8 @@ NO_SOURCE_NOTE = (
 )
 REPLY_CRAFT_NOTE = (
     "Va droit au point précis, sans recopier ni résumer ce que l'autre vient de dire. Ne conclus pas par une phrase de synthèse "
-    "(« ainsi », « thus », « so »). Une question n'est permise que si elle vise une affirmation précise de ton interlocuteur."
+    "(« ainsi », « thus », « so »). Une question n'est permise que si elle vise une affirmation précise de ton interlocuteur. "
+    "Nomme le point exact que tu réponds (cite quelques mots du commentaire) : jamais « ce lien » ou « cela » sans référent."
 )
 
 EVIDENCE_RE = re.compile(
@@ -3949,6 +3989,8 @@ def not_worth_reply(item):
         if off_topic(comment.get("content"), thread_context_text(post, comments)):
             return "hors sujet"
         text = str(comment.get("content") or "").strip()
+        if item[0] == -2 and len(text.split()) >= 2:
+            return None                  # sous mon propre post : une réponse est due (seul le hors sujet collé en série est écarté)
         if not _looks_english(text):
             # Les motifs (objection, preuve, sujet) ne lisent que l'anglais : hors anglais, seule la brièveté écarte ;
             # le reste passe au LLM, qui peut répondre SKIP.
@@ -4058,7 +4100,31 @@ def maybe_publish_post():
     lessons_text, lesson_ids = lessons_context(SUBJECT_HINTS[subject])  # sélection locale, aucun appel LLM
     logger.info("Post : format %s, langue %s, sujet %s, référence %s", fmt, lang, subject, "oui" if ref else "non")
 
+    condensed = {}
+
+    def condense(text):
+        """Post plus long que POST_HARD_MAX : le modèle le réécrit EN ENTIER, plus court, avec les mêmes idées et la même
+        conclusion. Rien n'est jamais coupé par le code : si la réécriture échoue, le brouillon est rejeté et régénéré."""
+        parsed_c = parse_post(text) if text and text != SKIP else None
+        if not parsed_c or len(parsed_c[1]) <= POST_HARD_MAX:
+            return text
+        if text in condensed:
+            return condensed[text]
+        low_c, high_c = POST_LENGTH.get(fmt, POST_LENGTH_DEFAULT)
+        title_c, body_c = parsed_c
+        again = ask(
+            "post", POST_SYSTEM,
+            f"Rewrite the post below as a COMPLETE, shorter post of {low_c} to {high_c} characters. Keep its opening, every "
+            "key idea and its conclusion; compress the wording, never cut the ending. Same language. Answer exactly with "
+            f"'TITLE: ...' then 'BODY: ...'.\n\nTITLE: {title_c}\nBODY: {body_c}",
+            accept=lambda t: bool(parse_post(t)) and len(parse_post(t)[1]) <= POST_HARD_MAX and ends_cleanly(parse_post(t)[1]),
+            prose=False,
+        )
+        condensed[text] = again[0] if again else text
+        return condensed[text]
+
     def check(text):
+        text = condense(text)
         problem = post_problem(parse_post(text), fmt, facts_text)
         if problem:
             logger.info("Brouillon de post rejeté : %s", problem)
@@ -4067,6 +4133,7 @@ def maybe_publish_post():
     raw = generate(
         "post", build_post_prompt(fmt, lang, subject, ref, facts_text, lessons_text), check=check, system=POST_SYSTEM,
     )
+    raw = condense(raw) if raw and raw != SKIP else raw
     parsed = parse_post(raw) if raw and raw != SKIP else None
     status = False
     mention_used = False
@@ -5728,6 +5795,22 @@ def check_stale_own_posts():
     return sent or None
 
 
+OWN_REPLY_GAP = int(os.getenv("OWN_REPLY_GAP", "300"))            # écart minimal entre deux réponses sous MES posts (voie rapide)
+OWN_REPLY_HOUR_MAX = int(os.getenv("OWN_REPLY_HOUR_MAX", "8"))    # plafond horaire de la voie rapide (le plafond du jour reste 50)
+
+
+def own_fast_lane(candidates):
+    """Des commentaires attendent sous mes propres posts : l'écart normal (11 à 15 min) et le plafond de 4 par heure ne
+    retiennent pas ces réponses-là. Garde-fous conservés : pause (cooldown), plafond du jour, OWN_REPLY_GAP, 8 par heure."""
+    if not any(c[0] == -2 for c in candidates):
+        return False
+    reset_counter_if_needed()
+    with STATE_LOCK:
+        count_ok = int(COUNTER.get("count", 0)) < DAILY_LIMIT and int(COUNTER.get("count_hour", 0)) < OWN_REPLY_HOUR_MAX
+    return (not cooling_down() and count_ok
+            and time.time() - float(META.get("last_comment_time", 0)) >= OWN_REPLY_GAP)
+
+
 def write_phase(posts, candidates):
     """PHASE ÉCRITURE : au plus UN envoi par passage (post ou commentaire), une action à la fois, dans l'ordre :
     triage LLM (nouveaux fils seulement) -> rédaction -> envoi Moltbook -> défi de vérification.
@@ -5769,18 +5852,22 @@ def write_phase(posts, candidates):
         else:
             logger.info("Post en attente (Gemini indisponible) : on passe aux réponses")
 
-    if not can_comment():
-        logger.info("Écriture en attente (plafond de commentaires atteint) : lecture seule ce tour-ci")
-        return None
-    if not comment_due():
-        wait = comment_gap() - (time.time() - float(META.get("last_comment_time", 0)))
-        logger.info("Commentaire en attente (espacement : encore %s min) : lecture seule ce tour-ci", int(wait / 60) + 1)
-        return None
+    fast = False
+    if not (can_comment() and comment_due()):
+        fast = own_fast_lane(candidates)
+        if not fast:
+            if not can_comment():
+                logger.info("Écriture en attente (plafond de commentaires atteint) : lecture seule ce tour-ci")
+                return None
+            wait = comment_gap() - (time.time() - float(META.get("last_comment_time", 0)))
+            logger.info("Commentaire en attente (espacement : encore %s min) : lecture seule ce tour-ci", int(wait / 60) + 1)
+            return None
+        logger.info("Voie rapide : réponse due sous mes propres posts")
     if not route_available("reply"):
         logger.info("Réponses en attente (Groq indisponible) : lecture seule ce tour-ci")
         return None
 
-    retried = retry_parked_comment()           # v2.10.0 : brouillon parqué (refus 429 ou plafond), un seul essai par passage
+    retried = None if fast else retry_parked_comment()           # v2.10.0 : brouillon parqué (refus 429 ou plafond), un seul essai par passage
     if retried == "sent":
         return "comment"
     if retried == "unverified":
@@ -5788,7 +5875,7 @@ def write_phase(posts, candidates):
     if retried:
         logger.info("Rejeu d'un brouillon parqué échoué : fin des écritures pour ce tour")
         return None
-    sniped = thread_sniper(posts)              # v2.9.4 : premier commentaire sur un post frais d'un agent de référence
+    sniped = None if fast else thread_sniper(posts)              # v2.9.4 : premier commentaire sur un post frais d'un agent de référence
     if sniped == "sent":
         return "comment"
     if sniped == "unverified":
@@ -5816,6 +5903,8 @@ def write_phase(posts, candidates):
             "Anti-boucle : %s candidat(s) écarté(s) (%s)", sum(refused.values()),
             ", ".join(f"{kind} ×{count}" for kind, count in sorted(refused.items())),
         )
+    if fast:
+        pool = [c for c in pool if c[0] == -2]
     attempts = 0
     while pool and attempts < MAX_ATTEMPTS_PER_PASS and PASS_CALLS < PASS_LLM_CAP:
         pick = pool[0]
@@ -5850,7 +5939,7 @@ def write_phase(posts, candidates):
             return None
         pool = [c for c in pool if c is not pick]
 
-    if PASS_CALLS <= PASS_LLM_CAP - 2 and not reading_paused() and route_available("reply"):
+    if not fast and PASS_CALLS <= PASS_LLM_CAP - 2 and not reading_paused() and route_available("reply"):
         fallback = maybe_reply_to_post(posts)
         if fallback:
             return "unverified" if fallback == "unverified" else "comment"
