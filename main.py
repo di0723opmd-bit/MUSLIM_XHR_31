@@ -395,10 +395,10 @@ FAMILY_AGENTS = frozenset(family("muslim_xhr_31")) | frozenset(      # les cinq 
     name.strip().lower() for name in os.getenv("FAMILY_AGENTS", "").split(",") if name.strip()
 )
 LOOP_WINDOW = 86400            # fenêtre glissante de 24 h
-LOOP_MAX_DEPTH = 4             # pas de réponse à un commentaire dont la profondeur atteint ce niveau
-LOOP_AUTHOR_MAX = 2            # réponses à un même auteur dans un même fil et par fenêtre
+LOOP_MAX_DEPTH = int(os.getenv("LOOP_MAX_DEPTH", "8"))             # pas de réponse à un commentaire dont la profondeur atteint ce niveau
+LOOP_AUTHOR_MAX = int(os.getenv("LOOP_AUTHOR_MAX", "4"))            # réponses à un même auteur dans un même fil et par fenêtre
 LOOP_FAMILY_MAX = 2            # idem pour les agents du même propriétaire
-LOOP_THREAD_MAX = 10           # mes commentaires au plus dans un même fil
+LOOP_THREAD_MAX = int(os.getenv("LOOP_THREAD_MAX", "14"))           # mes commentaires au plus dans un même fil
 
 DAILY_LIMIT = COMMENTS_MAX_DAY
 MAX_COMMENTS_PER_HOUR = COMMENTS_MAX_HOUR
