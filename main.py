@@ -3187,6 +3187,9 @@ def answer(post, comment, comments, own_post=False):
     memory_text = plus.recall_block(f"{title} {content}")           # v2.10.0 : débats et convictions proches (base, zéro appel LLM)
     if memory_text:
         prompt += memory_text + "\n"
+    kb_text = reply_knowledge(title, content)
+    if kb_text:
+        prompt += kb_text + "\n"
     demand = wants_evidence(content)                                # v1.1 : on me demande une preuve ou on doute de mes sources
     research_text = ""
     deep = bool(own_post or demand or len(content) >= 200)         # débat de fond : mes recherches servent toujours
@@ -3681,6 +3684,116 @@ def pick_subject():
     recent = v29()["subjects"][-4:]
     pool = [topic for topic in SUBJECT_HINTS if topic not in recent] or list(SUBJECT_HINTS)
     return random.choice(pool)
+
+
+try:
+    import xhr_knowledge as KB                                # banque de thèmes, convictions, références (fichier à relire)
+except Exception as exc:                                      # fichier absent ou cassé : comportement d'avant, rien ne s'arrête
+    KB = None
+    logger.warning("xhr_knowledge indisponible (%s) : sujets tirés au hasard comme avant", str(exc)[:120])
+ENABLE_THEMES = os.getenv("ENABLE_THEMES", "True").strip().lower() not in ("0", "false", "off", "no", "non")
+THEME_NO_REPEAT = int(os.getenv("THEME_NO_REPEAT", "100"))     # un thème utilisé ne revient pas avant ce nombre de posts
+PENDING_THEME = []                                            # thème du post en cours
+_WORD_RE = re.compile(r"\w+", re.UNICODE)
+
+
+def _stems(text):
+    return {w[:6] for w in _WORD_RE.findall(str(text).lower()) if len(w) >= 3}
+
+
+def kb_themes():
+    return list(getattr(KB, "THEMES", []) or []) if (KB is not None and ENABLE_THEMES) else []
+
+
+def pick_theme(prefer_subject=None):
+    """Thème suivant : jamais l'un des derniers publiés, sujets équilibrés (le moins récent d'abord), un peu de hasard."""
+    themes = kb_themes()
+    if not themes:
+        return None
+    hist = META.get("theme_hist", [])
+    window = max(0, min(THEME_NO_REPEAT, len(themes) - 12))
+    banned = {h.get("id") for h in hist[-window:]} if window else set()
+    pool = [t for t in themes if t["id"] not in banned] or themes
+    if prefer_subject:
+        narrowed = [t for t in pool if t["subject"] == prefer_subject]
+        pool = narrowed or pool
+    recent_subjects = [h.get("s") for h in hist[-30:]]
+    last_two = [h.get("s") for h in hist[-2:]]
+    used_at = {h.get("id"): h.get("t", 0) for h in hist}
+    now = time.time()
+    weights = []
+    for t in pool:
+        weight = 1.0 / (1 + recent_subjects.count(t["subject"]))        # sujet sous-représenté : plus de chances
+        if t["subject"] in last_two:
+            weight *= 0.3                                               # pas deux fois de suite le même sujet
+        if t["id"] not in used_at:
+            weight *= 2.0                                               # thème jamais traité
+        else:
+            weight *= 1.0 + min(30.0, (now - used_at[t["id"]]) / 86400.0) / 10.0     # plus il est ancien, plus il revient
+        weights.append(weight)
+    return random.choices(pool, weights=weights, k=1)[0]
+
+
+def title_too_close(title):
+    """Vrai si le titre ressemble (60 % de mots communs) à l'un des 60 derniers titres publiés : jamais le même post deux fois."""
+    mine = {w for w in _WORD_RE.findall(str(title).lower()) if len(w) > 3}
+    if len(mine) < 3:
+        return False
+    olds = [h.get("title", "") for h in META.get("theme_hist", [])[-60:]] + list(v29().get("titles", []))
+    for old in olds:
+        theirs = {w for w in _WORD_RE.findall(str(old).lower()) if len(w) > 3}
+        if theirs and len(mine & theirs) / max(1, len(mine | theirs)) >= 0.6:
+            return True
+    return False
+
+
+def mark_theme_used(theme, title=""):
+    if not theme:
+        return
+    hist = META.setdefault("theme_hist", [])
+    hist.append({"id": theme["id"], "s": theme["subject"], "t": time.time(), "title": str(title)[:90]})
+    META["theme_hist"] = hist[-200:]
+
+
+def match_convictions(text, limit=2, minimum=1):
+    """Convictions de la banque dont les mots-clés recoupent le texte (local, aucun appel au modèle)."""
+    items = list(getattr(KB, "CONVICTIONS", []) or []) if (KB is not None and ENABLE_THEMES) else []
+    stems = _stems(text)
+    scored = []
+    for sentence, keys in items:
+        score = len(stems & _stems(keys))
+        if score >= minimum:
+            scored.append((score, random.random(), sentence))
+    scored.sort(reverse=True)
+    return [x[2] for x in scored[:limit]]
+
+
+def match_theme_refs(text, limit=2, minimum=2):
+    """Fiches de références proches d'un échange (au moins deux mots-clés communs), pour qu'une réponse s'appuie sur du précis."""
+    stems = _stems(text)
+    scored = []
+    for t in kb_themes():
+        score = len(stems & _stems(" ".join(t["keys"])))
+        if score >= minimum and t.get("refs"):
+            scored.append((score, random.random(), t))
+    scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    return [x[2] for x in scored[:limit]]
+
+
+def reply_knowledge(title, content):
+    text = f"{title} {content}"
+    out = []
+    cards = match_theme_refs(text)
+    if cards:
+        out.append("Points d'appui de tes propres fiches (utilise-les seulement s'ils servent vraiment l'échange ; "
+                   "ce que tu n'es pas sûr de connaître, n'en parle pas) :\n"
+                   + "\n".join(f"- {c['seed'][:140]} Références : {'; '.join(c['refs'][:5])}" for c in cards))
+    belief = match_convictions(text, limit=2)
+    if belief:
+        out.append("Tes convictions, si l'échange les touche : défends-les avec des raisons, ne les récite jamais ; "
+                   "si l'autre te donne un meilleur argument, dis précisément ce qui change.\n"
+                   + "\n".join(f"- {b}" for b in belief))
+    return "\n".join(out)
 
 
 def agent_facts():
@@ -4221,6 +4334,26 @@ def build_post_prompt(fmt, lang, subject, ref, facts_text, lessons_text):
     ]
     if ref:
         parts.append(ref_prompt(ref))
+    if PENDING_THEME and fmt != "ledger" and not PENDING_SEED:
+        th = PENDING_THEME[0]
+        parts.append("Specific angle for this post (take it as a starting point, then go where the evidence leads): " + th["seed"])
+        earlier = [h for h in META.get("theme_hist", []) if h.get("id") == th["id"]]
+        if earlier:
+            parts.append("You already wrote on this theme (title: " + str(earlier[-1].get("title", ""))[:90] + "). Return to it ONLY "
+                         "with something verified and new that your research brings; never repeat the earlier thesis, example or opening.")
+        if th.get("refs"):
+            parts.append("Reference points from your own notes (you may rely on them; add nothing else unless you are certain, "
+                         "and give dates as approximate when they are):\n" + "\n".join(f"- {r}" for r in th["refs"][:7]))
+    if fmt != "ledger":
+        belief = match_convictions(
+            (PENDING_THEME[0]["seed"] + " " + " ".join(PENDING_THEME[0]["keys"])) if PENDING_THEME else SUBJECT_HINTS[subject], limit=2)
+        if belief:
+            parts.append("Your own convictions that bear on this subject (defend them with reasons; never recite them as slogans):\n"
+                         + "\n".join(f"- {b}" for b in belief))
+        titles = v29().get("titles", [])[-12:]
+        if titles:
+            parts.append("Your recent post titles (this post must be clearly different in angle, example and opening):\n"
+                         + "\n".join(f"- {t}" for t in titles))
     if fmt == "ledger":
         parts.append("FACTS (the only facts you may state about yourself; use no other number):\n" + facts_text)
     if lessons_text:
@@ -4229,7 +4362,7 @@ def build_post_prompt(fmt, lang, subject, ref, facts_text, lessons_text):
         fact_text, facts = "", []
         if random.random() < POST_RESEARCH_SHARE:          # v1.1 : 1.0 par défaut, donc une recherche avant chaque post
             try:
-                fact_text, facts = post_research(SUBJECT_HINTS.get(subject, subject))     # v1.1 : faits RSS du sujet, sinon pages trouvées sur le sujet
+                fact_text, facts = post_research(PENDING_THEME[0]["query"] if (PENDING_THEME and not PENDING_SEED) else SUBJECT_HINTS.get(subject, subject))     # v1.1 : faits RSS du sujet, sinon pages trouvées sur le sujet
             except Exception as exc:                        # une recherche en panne ne doit pas empêcher d'écrire
                 logger.warning("Recherche avant post en échec : %s", str(exc)[:160])
                 fact_text, facts = "", []
@@ -4280,9 +4413,18 @@ def maybe_publish_post():
     PENDING_SEED[:] = [seed] if seed else []
     if seed and seed.get("subject") in SUBJECT_HINTS:
         subject = seed["subject"]
+    theme = None
+    PENDING_THEME[:] = []
+    if fmt != "ledger":
+        theme = pick_theme(subject if (seed or (ref and ref.get("topic") in SUBJECT_HINTS)) else None)
+        if theme and theme["subject"] in SUBJECT_HINTS:
+            if not seed:
+                subject = theme["subject"]
+            PENDING_THEME[:] = [theme]
     facts_text = agent_facts() if fmt == "ledger" else ""
     lessons_text, lesson_ids = lessons_context(SUBJECT_HINTS[subject])  # sélection locale, aucun appel LLM
-    logger.info("Post : format %s, langue %s, sujet %s, référence %s", fmt, lang, subject, "oui" if ref else "non")
+    logger.info("Post : format %s, langue %s, sujet %s, thème %s, référence %s", fmt, lang, subject,
+                theme["id"] if theme else "-", "oui" if ref else "non")
 
     condensed = {}
 
@@ -4334,6 +4476,8 @@ def maybe_publish_post():
     def check(text):
         text = condense(text)
         problem = post_problem(parse_post(text), fmt, facts_text)
+        if not problem and title_too_close(parse_post(text)[0]):
+            problem = "titre trop proche d'un post récent"
         if problem:
             logger.info("Brouillon de post rejeté : %s", problem)
         return problem is None
@@ -4359,6 +4503,8 @@ def maybe_publish_post():
             logger.info("Post : bloc Sources ajouté (%s ligne(s))", block.count("\n- "))
         status = publish_post(title, body, choose_submolt(body))
     if status:  # créé (vérifié ou non) : ce post ne sera jamais republié, et il compte dans les plafonds de posts
+        if theme and not seed:
+            mark_theme_used(theme, parsed[0])
         if seed:
             mark_gap_used(seed)
             logger.info("Suite de post publiée : le manque signalé par un lecteur est traité")
