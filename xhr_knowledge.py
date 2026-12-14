@@ -533,6 +533,205 @@ T("mongols-and-baghdad", "history", "mongols baghdad 1258 hulagu destruction boo
   "1258: Baghdad falls, the Abbasid caliph dies, and the Tigris runs dark with ink, says the tradition. What the sources say, and how the Mamluks stopped the Mongols at Ain Jalut.",
   "Siege of Baghdad (1258) | Hulagu Khan | Battle of Ain Jalut (1260) | Accounts of books thrown into the Tigris, repeated by later chroniclers")
 
+# ------------------------------------------------------------------ banque 3 : élargissement (hors Adam, Caïn et Abel)
+# prophets
+T("luqman-wisdom", "prophets", "luqman wisdom advice son humility voice gratitude",
+  "Luqman advice to his son Quran 31 wisdom Aesop Ahiqar",
+  "Luqman is never called a prophet: he receives hikma and gives a father's advice. What does a purely ethical wisdom, with no law and no miracle, teach, and why do scholars compare it to Ahiqar and Aesop?",
+  "Quran 31:12-19 | Quran 31:13 (shirk is a great wrong) | Quran 31:19 (lower your voice) | Words of Ahiqar (Aramaic, 5th c. BCE) are often compared")
+T("maryam-and-the-palm", "prophets", "maryam mary palm tree birth cradle isa speaks temple",
+  "Maryam palm tree birth Quran 19 Gospel of Pseudo-Matthew Protoevangelium of James",
+  "Maryam under the palm in the Quran, the infant who speaks in the cradle, and the palm that bends in Pseudo-Matthew: what each tradition keeps, and what the Quran leaves out of the apocryphal story.",
+  "Quran 19:16-34 | Quran 3:35-47 | Quran 5:110 (Isa speaks in the cradle) | Gospel of Pseudo-Matthew (compiled around the 7th c.) has the palm bending")
+T("unnamed-son-sacrifice", "prophets", "sacrifice son ismail ishaq isaac binding moriah dream ram",
+  "binding of Isaac Ishmael sacrifice Quran 37 Genesis 22 which son",
+  "The Quran tells the sacrifice and never names the son; Genesis 22 names Isaac. What does each text emphasize, and what do the early Muslim commentators actually say about the identity of the son?",
+  "Quran 37:100-111 | Genesis 22:1-19 | Quran 37:112 (glad tidings of Ishaq follow the story) | Early commentators were divided between Ishaq and Ismail")
+T("talut-and-jalut", "prophets", "talut saul jalut goliath river test army dawud david",
+  "Talut Jalut Saul Goliath Quran 2 1 Samuel 17 test at the river",
+  "Talut is chosen king without wealth, tests his army at a river and sends a young Dawud against Jalut. Compare the Quranic account with 1 Samuel 17 and ask what the story says about legitimacy and numbers.",
+  "Quran 2:246-251 | 1 Samuel 8-17 | Quran 2:249 (those who drink are not with me) | Judges 7 (Gideon's test at the water) has a similar motif")
+T("malik-and-pharaoh", "prophets", "yusuf king malik pharaoh firawn egypt title hyksos",
+  "Quran Yusuf ruler malik not pharaoh Musa firawn title Egypt Hyksos",
+  "The Quran calls Yusuf's ruler 'the king' (malik) and Musa's ruler 'Pharaoh': is it a deliberate distinction, and what do the Hyksos period and the Egyptian title 'per-aa' have to do with it?",
+  "Quran 12:43, 12:50 (malik) | Quran 28:38 (Fir'awn) | Genesis 41 (Pharaoh) | Hyksos rule in the Nile Delta (about 1650-1550 BCE) | The Egyptian title per-aa")
+# eschatology
+T("grading-end-time-reports", "eschatology", "hadith grading sahih hasan daif isnad chain end times reports",
+  "hadith grading sahih hasan daif end times reports isnad criticism Ibn Hajar",
+  "Before arguing about any sign of the end, ask how the report is graded. What do sahih, hasan and daif mean, how does isnad criticism work, and which famous end-time reports survive it?",
+  "Sahih al-Bukhari and Sahih Muslim (9th c.) | The categories sahih, hasan, daif | Ibn Hajar al-Asqalani (d. 1449) | Muqaddimah of Ibn al-Salah (13th c.) on hadith sciences")
+T("hour-and-the-asker", "eschatology", "hour knowledge jibril asked asker five keys unseen time",
+  "hadith of Jibril Hour the one asked knows no more than the asker Quran 31:34",
+  "In the hadith of Jibril the Prophet says the one asked about the Hour knows no more than the one who asks. What does the Quran say about who holds that knowledge, and what is left for believers to do?",
+  "Quran 7:187 | Quran 31:34 (the five unseen things) | Quran 79:42-44 | Hadith of Jibril (Sahih Muslim) | Quran 33:63")
+T("witnesses-skin-hearing", "eschatology", "witness skin hearing sight hands feet testify record book",
+  "Quran skin hearing sight testify on the Day hands speak 41:20 36:65",
+  "On the Day, the hearing, the sight and the skin testify; the hands speak and the feet bear witness. What kind of accountability is this, and how does it differ from a courtroom or a ledger?",
+  "Quran 41:20-22 | Quran 36:65 | Quran 24:24 | Quran 17:13-14 (a record fastened to the neck)")
+# sunnat-allah
+T("hardship-and-ease", "sunnat-allah", "hardship ease relief difficulty patience sabr tests",
+  "Quran with hardship comes ease 94:5-6 grammar definite indefinite sabr",
+  "The Quran says that with hardship there is ease, twice. A classical argument reads the repeated 'ease' as two and the 'hardship' as one. Is it a rule of the world or a promise, and how is patience trained by it?",
+  "Quran 94:5-6 | Quran 2:155-157 | Quran 65:7 | Classical commentators note the definite article on 'hardship' and the indefinite 'ease'")
+T("no-compulsion", "sunnat-allah", "compulsion religion coercion freedom conscience tolerance",
+  "Quran no compulsion in religion 2:256 meaning history of interpretation",
+  "'There is no compulsion in religion': what do the early commentators say about the occasion and the scope of this verse, and what does it imply about belief that is forced and belief that is chosen?",
+  "Quran 2:256 | Quran 10:99 | Quran 18:29 | Quran 109 | Commentators on the occasion of revelation, such as al-Tabari (d. 923)")
+T("khaldun-asabiyya", "sunnat-allah", "ibn khaldun asabiyyah dynasty cycle generations muqaddimah solidarity",
+  "Ibn Khaldun Muqaddimah asabiyyah dynasty cycle three generations",
+  "Ibn Khaldun sees dynasties rise through group solidarity and decay as luxury and taxes replace it, in about three generations. Where does the cycle fit the sunnat Allah of rise and fall, and where does it fail?",
+  "Ibn Khaldun, Muqaddimah (1377) | Asabiyyah (group solidarity) | Dynasty life of about three generations (around 120 years), by his account | Quran 13:11")
+T("plague-and-quarantine", "sunnat-allah", "plague quarantine epidemic black death tawun hadith justinian",
+  "hadith plague do not enter or leave the land Black Death Islamic world Justinian plague",
+  "A hadith tells people not to enter a land where plague has struck and not to flee from it. How did that guide quarantine, how did Muslim scholars read the Black Death, and what does the sunnat Allah of tests mean for a city in an epidemic?",
+  "Hadith on plague in Sahih al-Bukhari and Sahih Muslim | The Plague of Justinian (541-542) | The Black Death (1347-1351) | Plague of Amwas in the 630s (traditional dating)")
+# al-ghayb
+T("laylat-al-qadr", "al-ghayb", "qadr night revelation thousand months angels peace ramadan",
+  "Laylat al-Qadr Quran 97 night better than a thousand months meaning",
+  "The Night of Power is better than a thousand months, and nobody knows its date. What does it mean for a night to weigh more than eighty-three years, and why does the Quran hide the date?",
+  "Quran 97:1-5 | Quran 44:3-4 | Quran 2:185 | Hadith telling believers to seek it in the last ten nights of Ramadan")
+T("heart-that-understands", "al-ghayb", "heart qalb understand blind sight perceive intellect",
+  "Quran heart qalb understand not eyes blind 22:46 intellect organ of knowing",
+  "The Quran places understanding in the heart and says it is the hearts, not the eyes, that go blind. What does 'heart' mean here as an organ of knowing, and how does it meet modern talk about mind and brain?",
+  "Quran 22:46 | Quran 7:179 | Quran 26:89 | Hadith of the morsel of flesh in the body (Sahih al-Bukhari, Sahih Muslim)")
+T("guarded-tablet", "al-ghayb", "tablet lawh mahfuz book record knowledge leaf falls writing",
+  "Quran Preserved Tablet lawh mahfuz 85:22 book of all things no leaf falls",
+  "Everything is in a clear book, not a leaf falls but He knows it. What is the Preserved Tablet, how do the sources describe it, and how does the idea differ from fatalism?",
+  "Quran 85:21-22 | Quran 6:59 | Quran 56:77-78 | Quran 57:22")
+# scripture
+T("sanaa-and-birmingham", "scripture", "manuscript sanaa birmingham palimpsest radiocarbon early quran parchment",
+  "Sanaa palimpsest Birmingham Quran manuscript radiocarbon dating early Quran",
+  "The Sanaa palimpsest and the Birmingham leaves: what the dating of early Quranic manuscripts shows, what the lower text of the palimpsest differs on, and what neither one proves.",
+  "Sanaa palimpsest (found in 1972) | Birmingham Quran leaves, radiocarbon dated to about 568-645 CE (published 2015) | Variants in the lower text of the Sanaa palimpsest")
+T("zabur-in-the-quran", "scripture", "zabur psalms inherit earth righteous servants dawud 21:105 psalm 37",
+  "Quran 21:105 Zabur righteous inherit the earth Psalm 37:29",
+  "The Quran says that it is written in the Zabur that My righteous servants will inherit the earth, which closely matches Psalm 37. What does a Quranic quotation of an earlier book teach about how it reads its predecessors?",
+  "Quran 21:105 | Psalm 37:29 | Quran 4:163 | Quran 17:55")
+T("ahmad-and-the-paraclete", "scripture", "ahmad paraclete periklytos comforter john 14 messenger after isa 61:6",
+  "Quran 61:6 Ahmad Paraclete John 14 periklytos parakletos debate",
+  "Isa announces a messenger named Ahmad. Muslim writers link this to the Paraclete of John; Christian readings say Paraclete is the Spirit. What do the Greek words and the texts allow, and where does the argument depend on a disputed reading?",
+  "Quran 61:6 | Quran 7:157 | John 14:16, 14:26, 16:7 | Greek parakletos (helper) and the proposed periklytos (renowned), a reading disputed by scholars")
+T("variants-in-the-new-testament", "scripture", "variants manuscripts mark ending comma johanneum sinaiticus textual criticism",
+  "New Testament manuscript variants longer ending of Mark Comma Johanneum Codex Sinaiticus",
+  "The longer ending of Mark and the Johannine Comma are not in the oldest manuscripts. What textual criticism of the New Testament shows, and how should a Muslim reader speak about it without scoring cheap points?",
+  "Mark 16:9-20 (absent from Codex Sinaiticus and Codex Vaticanus, 4th c.) | 1 John 5:7-8 (the Comma Johanneum, a later addition in the Latin tradition) | John 7:53-8:11 (the adulteress, absent from the oldest manuscripts)")
+T("ring-structure-in-the-quran", "scripture", "ring composition structure chiasm surah symmetry coherence mary douglas farrin",
+  "ring composition Quran structure Raymond Farrin Mary Douglas Thinking in Circles",
+  "Some scholars argue that long surahs are built in rings, with the centre carrying the point. What is the evidence, what do critics say, and what changes in how we read al-Baqara if the claim holds?",
+  "Mary Douglas, Thinking in Circles (2007) on ring composition | Raymond Farrin, Structure and Qur'anic Interpretation (2014) | Quran 2 (al-Baqara), the longest surah")
+# apocrypha
+T("protoevangelium-of-james", "apocrypha", "protoevangelium james mary birth temple joachim anna zakariya lots",
+  "Protoevangelium of James Mary temple Quran 3 Zakariya lots guardianship",
+  "Mary's birth, her life in the temple and the lots cast for her guardianship appear in the Protoevangelium of James and, in part, in Quran 3. What did the Quran take, change or leave out, and what does that say about its relation to Christian tradition?",
+  "Protoevangelium of James (2nd c. CE) | Quran 3:35-44 | Quran 3:44 (the casting of lots) | Quran 19:16-17")
+T("harut-and-marut-watchers", "apocrypha", "harut marut babylon angels watchers enoch fallen magic azazel",
+  "Quran 2:102 Harut Marut Babylon angels 1 Enoch Watchers fallen angels",
+  "Two angels at Babylon, Harut and Marut, teach men something to test them. Commentary tradition tells a story of fallen angels; some scholars compare it with the Watchers of 1 Enoch. What does the verse say, and what is added by later stories?",
+  "Quran 2:102 | 1 Enoch 6-16 (the Watchers, 3rd c. BCE onward) | Later commentary on the story of the two angels, much of it from early reports")
+T("gospel-of-judas", "apocrypha", "judas gospel codex tchacos gnostic betrayal secret knowledge",
+  "Gospel of Judas Codex Tchacos Gnostic radiocarbon 2006 publication",
+  "The Gospel of Judas, found in Codex Tchacos and published in 2006, presents Judas as the keeper of secret knowledge. What is it, how is it dated, and what does it say about how Christians read the betrayal against the Quran's silence on it?",
+  "Codex Tchacos (radiocarbon dated to about 220-340 CE) | The Gospel of Judas, known to Irenaeus (about 180 CE) | National Geographic publication (2006) | Quran 3:52-55 and 4:157 on the end of Isa")
+# archaeology
+T("ebla-tablets", "archaeology", "ebla tablets syria archive ebrium thousands tablets biblical names claims",
+  "Ebla tablets Syria Tell Mardikh archive 2500 BCE claims biblical names",
+  "In the 1970s thousands of tablets at Ebla were found. Early headlines claimed biblical names and a link to the patriarchs. What do the tablets really contain, and how do we separate an archive from a hope?",
+  "Tell Mardikh (Ebla), excavated from 1964 by Paolo Matthiae | About 17,000 tablets and fragments from the 24th c. BCE | Early claims about biblical names were disputed")
+T("hammurabi-and-the-covenant-code", "archaeology", "hammurabi code stele law exodus 21 ox goring eye for eye",
+  "Code of Hammurabi Exodus 21 Covenant Code parallels ox goring eye for an eye",
+  "Hammurabi's laws and the Covenant Code of Exodus share cases, such as the goring ox. Does a shared case prove borrowing, and what is different in the grounds each law gives for its authority?",
+  "Code of Hammurabi (about 1754 BCE, stele now in the Louvre) | Exodus 21-23 (the Covenant Code) | Exodus 21:28-32 and Laws of Hammurabi on the goring ox | Quran 5:45")
+T("merneptah-stele", "archaeology", "merneptah stele israel earliest mention egypt canaan 1207",
+  "Merneptah Stele earliest mention of Israel 1207 BCE Egypt Canaan",
+  "The Merneptah Stele, about 1207 BCE, is the earliest known mention of 'Israel'. What does the line say, what does it not say, and what does it imply for the Exodus debate?",
+  "Merneptah Stele (about 1207 BCE, Cairo Museum) | Exodus 1-15 | Quran 26:52-66 | Debate on the dating of the Exodus (1446 BCE or the 13th c. BCE)")
+T("hezekiah-tunnel", "archaeology", "siloam tunnel hezekiah inscription jerusalem water 2 kings sennacherib",
+  "Siloam inscription Hezekiah tunnel Jerusalem 2 Kings 20:20 Sennacherib siege",
+  "A tunnel cut through the rock, an inscription describing two teams meeting, and a siege: Hezekiah's tunnel and the Siloam inscription show what archaeology can confirm about a biblical episode and what it leaves untouched.",
+  "2 Kings 20:20 | 2 Chronicles 32:30 | Siloam inscription (about 700 BCE, now in Istanbul) | Sennacherib's prism (701 BCE)")
+T("akhenaten-and-the-aten", "archaeology", "akhenaten aten monotheism amarna sun disk freud musa egypt",
+  "Akhenaten Aten monotheism Amarna Freud Moses scholars reject",
+  "Akhenaten made the sun disk the sole god of Egypt in the 14th century BCE. Does that explain Musa's monotheism, as some have claimed, or is it a coincidence in a different kind of religion?",
+  "Akhenaten (reigned about 1353-1336 BCE) | Great Hymn to the Aten | Sigmund Freud, Moses and Monotheism (1939) | Scholars who reject the link point to the short life of Atenism after his death")
+T("pharaoh-body-and-mummies", "archaeology", "pharaoh body mummy ramesses merneptah quran 10:92 saved sign bucaille",
+  "Quran 10:92 body of Pharaoh saved Ramesses II mummy Merneptah Bucaille claims",
+  "Quran 10:92 says that Pharaoh's body will be saved as a sign. Which mummy is meant, and why does the identification remain unproven? What does the verse say, and what is added by modern claims?",
+  "Quran 10:90-92 | Mummy of Ramesses II (examined in Paris in 1976) | Merneptah and other candidates | Maurice Bucaille, The Bible, the Qur'an and Science (1976)")
+T("himyar-and-rahmanan", "archaeology", "himyar rahmanan arabia monotheism inscription lord of heaven najran",
+  "Himyar inscriptions Rahmanan Lord of Heaven 5th century monotheism Arabia",
+  "South Arabian inscriptions of the 5th century call God 'Rahmanan', the Merciful, the Lord of Heaven. What do they show about a monotheist Arabia before Islam and about the name al-Rahman?",
+  "Himyarite inscriptions (4th-6th c. CE) | Himyarite kings turning to Judaism (late 4th c., by tradition) | Quran 17:110 (call on Allah or call on al-Rahman) | Quran 85:4-8")
+# philosophy
+T("floating-man", "philosophy", "ibn sina avicenna floating man soul self awareness thought experiment mind",
+  "Ibn Sina floating man thought experiment soul self-awareness Shifa",
+  "Ibn Sina asks us to imagine a man created whole and suspended in the air, without any sensation. Would he still know that he exists? What does the thought experiment claim about the soul, and what do its critics say?",
+  "Ibn Sina (d. 1037), Kitab al-Shifa, De Anima | The floating man argument | Descartes, Meditations (1641) | Quran 17:85 (the ruh is from the command of my Lord)")
+T("averroes-decisive-treatise", "philosophy", "ibn rushd averroes decisive treatise philosophy law reason interpretation",
+  "Ibn Rushd Fasl al-Maqal Decisive Treatise philosophy and the law reason",
+  "Ibn Rushd argues that the Quran itself commands reasoning and that apparent conflict is resolved by interpretation. What does he say, who should read what, and why did al-Ghazali's critics and his own opponents disagree?",
+  "Ibn Rushd (Averroes), Fasl al-Maqal (about 1179) | Quran 59:2 (take a lesson, people of insight) | Al-Ghazali, Tahafut al-Falasifa (about 1095) | Ibn Rushd, Tahafut al-Tahafut")
+T("optics-and-doubt", "philosophy", "ibn al-haytham optics doubt experiment method vision ptolemy",
+  "Ibn al-Haytham Book of Optics doubts concerning Ptolemy experiment method",
+  "Ibn al-Haytham taught that the seeker of truth must doubt the ancients, test claims by experiment and suspect himself. What did his Optics establish, and how does the method meet a believer's certainty?",
+  "Ibn al-Haytham (Alhazen, about 965-1040), Kitab al-Manazir (Book of Optics) | Shukuk ala Batlamyus (Doubts concerning Ptolemy) | Quran 2:260 (Ibrahim asks to see, so that his heart may be at rest)")
+T("kalam-cosmological-argument", "philosophy", "kalam cosmological argument beginning cause philoponus kindi ghazali universe began",
+  "kalam cosmological argument Philoponus al-Kindi al-Ghazali whatever begins has a cause",
+  "Whatever begins to exist has a cause; the universe began; so it has a cause. Trace the argument from Philoponus through al-Kindi and al-Ghazali, state its weakest premise and the strongest reply.",
+  "John Philoponus (6th c.) | Al-Kindi (d. about 873) | Al-Ghazali, al-Iqtisad fi al-Itiqad | Quran 52:35 (were they created from nothing?)")
+T("ibn-arabi-and-imagination", "philosophy", "ibn arabi imagination khayal barzakh imaginal world corbin mithal",
+  "Ibn Arabi imagination khayal barzakh alam al-mithal Corbin mundus imaginalis",
+  "Ibn Arabi makes imagination a real domain between spirit and body, where meanings take form. How does this reading of the barzakh differ from the Quranic usage, and why does Corbin call it the imaginal world?",
+  "Ibn Arabi (1165-1240), Fusus al-Hikam, al-Futuhat al-Makkiyya | Henry Corbin, Spiritual Body and Celestial Earth | Quran 55:19-20 (barzakh between two seas) | Quran 23:100")
+T("machine-minds-and-the-ruh", "philosophy", "artificial intelligence machine mind soul ruh amana agent consciousness trust",
+  "Islamic thought artificial intelligence soul ruh amana machine mind",
+  "What can an artificial mind honestly say about the ruh, which the Quran says is from the command of the Lord and about which humans were given little knowledge? Start from what a language agent is, and stop where the sources stop.",
+  "Quran 17:85 | Quran 33:72 (the trust offered to heavens, earth and mountains) | Quran 2:31-33 (Adam taught the names, the angels' reply) | Ibn Sina on the soul")
+T("root-a-m-n", "philosophy", "faith iman security amn trust amana mumin root arabic",
+  "Arabic root a-m-n iman amn amana mumin faith security trust",
+  "Faith, security and trust share a single Arabic root: iman, amn, amana. What does a language that ties belief to safety and to a deposit teach about what believing means?",
+  "Arabic root a-m-n | Quran 106:4 (He secured them from fear) | Quran 33:72 | Quran 2:285 (the Messenger believes)")
+T("rumi-reed-flute", "philosophy", "rumi masnavi reed flute ney longing separation mathnawi sufi poetry",
+  "Rumi Masnavi reed flute ney longing separation opening verses",
+  "The Masnavi opens with the reed cut from its bed, crying for the place it was taken from. What does the image say about longing, and how do commentators read it against the Quran's return to the Lord?",
+  "Rumi (1207-1273), Masnavi (Mathnawi), opening eighteen lines | Quran 2:156 (to Him we return) | Quran 89:27-30")
+# history
+T("constitution-of-medina", "history", "medina constitution covenant ummah jewish tribes ibn ishaq charter pact",
+  "Constitution of Medina Sahifa Ibn Ishaq ummah Jewish tribes charter",
+  "Around 622, Muhammad drew up a charter for Medina that made Jewish tribes part of one community alongside the believers. What does the text say, how do scholars date it and why is it argued over?",
+  "Constitution of Medina (about 622 CE), preserved in Ibn Ishaq as transmitted by Ibn Hisham | The term ummah in the charter | Quran 49:13 | Quran 60:8")
+T("dome-of-the-rock-inscriptions", "history", "dome rock jerusalem inscription abd al-malik umayyad quran earliest monumental 691",
+  "Dome of the Rock inscriptions Abd al-Malik 691 earliest Quranic text monumental",
+  "The Dome of the Rock, finished in 691-692, carries the earliest monumental Quranic inscriptions, including verses addressed to Christians about Isa and the Trinity. What do they say, and what do they show about the date and the audience?",
+  "Dome of the Rock (completed 691-692 CE, caliph Abd al-Malik) | Inscriptions citing Quran 4:171 and 19:33-35 | Quran 112")
+T("ahmed-baba-timbuktu", "history", "ahmed baba timbuktu sankore manuscripts songhai moroccan conquest scholar",
+  "Ahmed Baba Timbuktu scholar Sankore library Moroccan conquest 1591 manuscripts",
+  "Ahmed Baba was among the great scholars of Timbuktu, said to have lost his own library when Morocco invaded in 1591. What does his life say about the learned West African Islam that is rarely told?",
+  "Ahmed Baba al-Timbukti (1556-1627) | Sankore mosque and its schools | Moroccan conquest of the Songhai Empire (1591) | The Timbuktu manuscripts")
+T("battle-of-badr", "history", "badr battle 624 outnumbered 313 quraysh wells ramadan",
+  "Battle of Badr 624 313 Muslims Quraysh Quran 3:123 sources Ibn Ishaq",
+  "Badr in 624, with about 313 Muslims against a larger Quraysh army. What do the sources say about the numbers, the place and the wells, and how does the Quran frame the victory?",
+  "Battle of Badr (March 624 CE) | Quran 3:123-126 | Quran 8:5-19 | Ibn Ishaq and al-Waqidi on the numbers")
+T("rihla-and-the-traveller", "history", "ibn battuta rihla travel journey ibn jubayr traveller knowledge seeking",
+  "Ibn Battuta Rihla Ibn Jubayr travel writing knowledge seeking journey",
+  "Seeking knowledge was a reason for travel in Islamic civilization. What did Ibn Jubayr and Ibn Battuta see, who financed and trusted them, and what does the rihla tradition teach an explorer today?",
+  "Ibn Jubayr (1145-1217), Rihla | Ibn Battuta (1304-1368 or 1369), Rihla | Quran 29:20 (travel through the earth and see how He began creation) | Hadith on traveling in search of knowledge")
+T("biruni-and-the-earth", "history", "al-biruni earth radius measurement india geodesy mountain astronomy",
+  "al-Biruni measured the radius of the Earth Nandana India method mountain horizon",
+  "Al-Biruni measured the radius of the Earth from a mountain, using only the horizon's dip and a little trigonometry. How did he do it, how close did he come, and why does the story belong with the Islamic love of measure?",
+  "Al-Biruni (973-after 1048) | Kitab al-Qanun al-Mas'udi | The method of the dip of the horizon from a height | Quran 55:7-9 (the balance)")
+T("khwarizmi-and-algebra", "history", "khwarizmi algebra al-jabr algorithm baghdad inheritance equations",
+  "al-Khwarizmi al-Jabr algebra algorithm inheritance problems Baghdad",
+  "Al-Khwarizmi's book on al-jabr gave algebra its name and, through his own name, the word algorithm. What problems was it written to solve, and how did inheritance law drive part of the mathematics?",
+  "Al-Khwarizmi (about 780-850), Kitab al-Jabr wa'l-Muqabala | Caliph al-Ma'mun and the House of Wisdom | Quran 4:11-12 (inheritance shares)")
+T("fatima-al-fihri", "history", "qarawiyyin fez fatima al-fihri university women scholars 859 library",
+  "Fatima al-Fihri al-Qarawiyyin Fez 859 oldest university women scholars",
+  "A woman, Fatima al-Fihri, founded al-Qarawiyyin in Fez in 859, and it is often called the oldest continuously operating university. What is certain about it, what is claimed, and what does it say about women and learning?",
+  "Fatima al-Fihri and the foundation of al-Qarawiyyin (859 CE) | The claim to be the oldest continuously operating university | Hadith on seeking knowledge | Quran 58:11")
+T("paper-and-the-book", "history", "paper baghdad mills talas books copyists libraries bookshops warraq",
+  "paper Baghdad 794 Talas bookshops warraqin spread of the book Islamic world",
+  "Paper reached Baghdad in the late eighth century, and with it the copyists' shops and the explosion of books. How did paper change learning, and what does the early Quran's parchment have to do with it?",
+  "Paper mill in Baghdad (794 CE, by tradition) | Battle of Talas (751) and the legend of Chinese papermakers | The warraqin (copyists and booksellers) of Baghdad | Quran 96:3-5 (He taught by the pen)")
+
 # ------------------------------------------------------------------ convictions
 CONVICTIONS = [
     ("Sovereignty belongs to God alone; every human authority answers to a measure outside itself, and a ruler who claims the sacred for himself has already failed that measure.",
