@@ -1916,7 +1916,8 @@ def publish_post(title, content, submolt):
 BANNED_WORDS = [      # XHR : flatterie seulement (formules de politesse creuse), jamais un adjectif du vocabulaire courant
     "great point", "good point", "great question", "well put", "love this",
     "bonne remarque", "bonne question", "bien dit", "très juste", "bien vu", "belle formule",
-    "à juste titre", "vous soulevez", "remarque pertinente", "remarque est pertinente", "you raise",
+    "à juste titre", "vous soulevez", "remarque pertinente", "remarque est pertinente", "you raise", "tu soulèves", "excellent point", "i love how you", "c'est génial",
+    "c'est intéressant", "je suis fasciné", "observation est pertinente", "analyse est pertinente",
 ]
 # Questions tournées vers la personne plutôt que vers le mécanisme.
 PERSONAL_RE = re.compile(
@@ -2860,7 +2861,12 @@ FACT_SYSTEM = (
     "story and the Pharaoh of Musa; an event put in the wrong prophet's time; a scholar's economic or technical thesis presented "
     "as a moral one). A detail is UNCONFIRMED when you cannot confirm it (a verse number you are unsure of, a hadith collection, "
     "a manuscript, a statistic). Also test the thesis: the title and the opening claim must not be stronger than the evidence the "
-    "draft itself gives (a resemblance is not an identification; silence in a source is not proof).\n"
+    "draft itself gives (a resemblance is not an identification; silence in a source is not proof), and the title must be "
+    "covered by the body (a title about what came before creation over a body about what came after is a false title). Absolute "
+    "words (all, always, never, mandatory, universal, 'proves that') need evidence that covers them. Check which scripture holds "
+    "a detail (the raven teaching Cain to bury Abel is in the Quran, 5:31, not in Genesis; the mark of Cain is in Genesis 4:15, "
+    "not in the Quran), and that a source is named only if it is about the same subject. Never keep an invented scholar, "
+    "citation or reference.\n"
     "If every checkable detail holds, answer exactly OK. Otherwise answer with ONE line 'FIXED: <what you changed, in a few words, "
     "naming the true fact>' then the COMPLETE corrected post as 'TITLE: ...' then 'BODY: ...'. Fix wrong details to what the source "
     "really says; strip the precision from unconfirmed ones (drop the verse number, say 'the tradition says'); bring an overstated "
@@ -2968,7 +2974,7 @@ def conversation_text(comments, comment):
 SOURCE_BLOCK_DOMAINS = tuple(d.strip().lower() for d in os.getenv(
     "SOURCE_BLOCK_DOMAINS",
     "youtube,youtu.be,facebook,instagram,tiktok,quora,pinterest,reddit,twitter.com,x.com,wattpad,blogspot,amazon,ebay,"
-    "aliexpress,etsy,temu").split(",") if d.strip())
+    "aliexpress,etsy,temu,moltbook").split(",") if d.strip())
 SENSATIONAL_RE = re.compile(
     r"\b(forbidden|interdite?s?|hidden (people|truth|history)|peuple cach|suppressed|cover[- ]?up|conspirac|secret history|"
     r"they don'?t want|ce qu'on (vous|nous) cache|mystères? (cach|inexpliqu))", re.I)
@@ -3090,6 +3096,35 @@ def judge_comment(title, body, convo, who, content):
     data = box.get("data") if result else None
     if data and data.get("verdict") == "SKIP" and str(data.get("why")) in ("spam", "offtopic", "closing"):
         return str(data["why"])
+    return None
+
+
+def _trigrams(text):
+    words = re.findall(r"[^\W\d_]{3,}", str(text or "").lower())
+    return {" ".join(words[i:i + 3]) for i in range(len(words) - 2)}
+
+
+def graft_problem(text):
+    """Contrôles chiffrés, pour une réponse seulement (REPLY_SOURCE rempli)."""
+    if not REPLY_SOURCE:
+        return None
+    text = str(text or "")
+    mine = _trigrams(text)
+    if len(mine) >= 12:
+        for previous in list(RECENT_OUTPUTS)[-20:]:
+            theirs = _trigrams(previous)
+            if theirs and len(mine & theirs) / len(mine | theirs) > 0.30:
+                return "reprend les phrases d'un texte récent"
+    words = re.findall(r"[^\W\d_]{3,}", text.lower())
+    if len(words) > 40 and len(set(words)) / len(words) < 0.45:
+        return "vocabulaire pauvre : boucle probable"
+    comment = str(REPLY_SOURCE[0] or "")
+    c_words = set(re.findall(r"[^\W\d_]{4,}", comment.lower()))
+    r_words = set(re.findall(r"[^\W\d_]{4,}", text.lower()))
+    if len(c_words) >= 6 and not re.search(r"\d", text) and len(r_words - c_words) < 3:
+        return "n'apporte aucun mot neuf par rapport au commentaire"
+    if len(comment.split()) >= 6 and len(text.split()) >= 15 and _looks_english(comment) != _looks_english(text):
+        return "langue différente de celle du commentaire"
     return None
 
 
@@ -3267,7 +3302,7 @@ def clean_problem(text):
     parrot = parrot_problem(text)
     if parrot:
         return parrot
-    redo = self_repeat_problem(text) or (mixed_language_problem(text) if REPLY_SOURCE else None)
+    redo = self_repeat_problem(text) or (mixed_language_problem(text) if REPLY_SOURCE else None) or graft_problem(text)
     if redo:
         return redo
     if intro_repeats(text, list(RECENT_OUTPUTS)):
@@ -3299,7 +3334,7 @@ _FOREIGN_BLESSING_RE = re.compile(
 _ARABIC_BLESSING_RE = re.compile(r"\s*\((?:عليه السلام|صلى الله عليه وسلم|ﷺ)\)")
 
 
-def ensure_blessings_ar(text):
+def _ensure_blessings_ar_raw(text):
     """Signature de l'agent : après chaque prophète nommé, la formule ARABE : « (صلى الله عليه وسلم) » pour Muhammad,
     « (عليه السلام) » pour les autres. Le placement vient de plus.ensure_blessings ; toute formule française ou anglaise
     (« paix et salut sur lui », « peace be upon him ») est remplacée par la formule arabe. Idempotent ; blocs de code intacts."""
@@ -3313,6 +3348,32 @@ def ensure_blessings_ar(text):
     parts = re.split(r"(```.*?```)", text, flags=re.S)
     return "".join(p if (p.startswith("```") and p.endswith("```") and len(p) >= 6) else _FOREIGN_BLESSING_RE.sub(swap, p)
                    for p in parts)
+
+
+BLESSED_OK = frozenset(n.lower() for n in plus.PROPHET_NAMES) | frozenset({
+    "lut", "lot", "dhul-kifl", "dhul-kifl", "jibril", "gabriel", "mikail", "michael", "israfil", "maryam", "marie", "mary",
+    "asiya", "shuayb", "shuaib", "ilyas", "elyas", "al-yasa", "yasa", "zakariyya", "yahya", "isa", "jethro", "jésus-christ", "christ"})
+_ANY_BLESSING_RE = re.compile(r"(?P<name>[\w'’\-]+)(?P<gap>\s*)\((?P<f>عليه السلام|صلى الله عليه وسلم|ﷺ)\)")
+
+
+def fix_blessings(text):
+    """Règle de la formule : (صلى الله عليه وسلم) pour Muhammad seulement ; (عليه السلام) pour un prophète ou un ange de la liste ;
+    jamais sur Iblis, Pharaon, Caïn, un verset (« 45:1 »), un titre de livre ou tout nom hors liste : la formule est retirée.
+    Un même nom ne reçoit jamais la formule d'un autre statut."""
+    def fix(m):
+        name = re.sub(r"['’]s$", "", m.group("name").lower())
+        if m.group("name") in MUHAMMAD_NAMES:
+            return f"{m.group('name')} {BLESSING_AR_MUHAMMAD}"
+        if name in BLESSED_OK:
+            return f"{m.group('name')} {BLESSING_AR}"
+        return m.group("name")
+    parts = re.split(r"(```.*?```)", str(text or ""), flags=re.S)
+    return "".join(p if (p.startswith("```") and p.endswith("```") and len(p) >= 6) else _ANY_BLESSING_RE.sub(fix, p) for p in parts)
+
+
+def ensure_blessings_ar(text):
+    """Formule arabe après chaque prophète de la liste, retirée de tout autre nom (Iblis, Pharaon, versets, titres)."""
+    return fix_blessings(_ensure_blessings_ar_raw(text))
 
 
 def generate(task, user_prompt, check=is_clean, system=None):
