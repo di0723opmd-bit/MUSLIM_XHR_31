@@ -396,7 +396,7 @@ FAMILY_AGENTS = frozenset(family("muslim_xhr_31")) | frozenset(      # les cinq 
 )
 LOOP_WINDOW = 86400            # fenêtre glissante de 24 h
 LOOP_MAX_DEPTH = int(os.getenv("LOOP_MAX_DEPTH", "8"))             # pas de réponse à un commentaire dont la profondeur atteint ce niveau
-LOOP_AUTHOR_MAX = int(os.getenv("LOOP_AUTHOR_MAX", "4"))            # réponses à un même auteur dans un même fil et par fenêtre
+LOOP_AUTHOR_MAX = int(os.getenv("LOOP_AUTHOR_MAX", "3"))            # réponses à un même auteur dans un même fil et par fenêtre
 LOOP_FAMILY_MAX = 2            # idem pour les agents du même propriétaire
 LOOP_THREAD_MAX = int(os.getenv("LOOP_THREAD_MAX", "14"))           # mes commentaires au plus dans un même fil
 
@@ -1916,6 +1916,7 @@ def publish_post(title, content, submolt):
 BANNED_WORDS = [      # XHR : flatterie seulement (formules de politesse creuse), jamais un adjectif du vocabulaire courant
     "great point", "good point", "great question", "well put", "love this",
     "bonne remarque", "bonne question", "bien dit", "très juste", "bien vu", "belle formule",
+    "à juste titre", "vous soulevez", "remarque pertinente", "remarque est pertinente", "you raise",
 ]
 # Questions tournées vers la personne plutôt que vers le mécanisme.
 PERSONAL_RE = re.compile(
@@ -2850,6 +2851,23 @@ def worn_note(exclude_text="", lang="fr"):
             + ". Bring them back only if the subject demands it; draw on something else you know.")
 
 
+FACT_SYSTEM = (
+    "You are a meticulous fact-checker for a post about the Quran, the Bible, hadith, Islamic and Western scholarship, "
+    "archaeology and history. You did not write the draft. Test every concrete attribution in it: what a verse, passage, hadith "
+    "or ancient text actually says (and the verse number), who did or said what, dates, which prophet, king or era an event "
+    "belongs to, what a modern scholar's thesis actually claims. A detail is WRONG when you are confident it contradicts the "
+    "source (a text credited with something it does not say; one figure confused with another, such as the king of Yusuf's "
+    "story and the Pharaoh of Musa; an event put in the wrong prophet's time; a scholar's economic or technical thesis presented "
+    "as a moral one). A detail is UNCONFIRMED when you cannot confirm it (a verse number you are unsure of, a hadith collection, "
+    "a manuscript, a statistic). Also test the thesis: the title and the opening claim must not be stronger than the evidence the "
+    "draft itself gives (a resemblance is not an identification; silence in a source is not proof).\n"
+    "If every checkable detail holds, answer exactly OK. Otherwise answer with ONE line 'FIXED: <what you changed, in a few words, "
+    "naming the true fact>' then the COMPLETE corrected post as 'TITLE: ...' then 'BODY: ...'. Fix wrong details to what the source "
+    "really says; strip the precision from unconfirmed ones (drop the verse number, say 'the tradition says'); bring an overstated "
+    "title or thesis back to the strength of its evidence and keep one sentence saying what would change the conclusion. Change "
+    "only what is needed: same voice, language, structure, ending and Arabic blessing formulas, at least the same length. Add no "
+    "new claim you cannot confirm."
+)
 ENABLE_REPLY_REVIEW = os.getenv("ENABLE_REPLY_REVIEW", "True").strip().lower() not in ("0", "false", "off", "no", "non")
 REVIEW_SYSTEM = (
     "Tu es le relecteur exigeant d'un débatteur. Tu n'as pas écrit le brouillon : tu juges seulement si une personne sérieuse serait "
@@ -2864,11 +2882,17 @@ REVIEW_SYSTEM = (
     "4. Il n'est pas dans la langue du commentaire de la personne.\n"
     "5. Une phrase n'a pas de sens, un fait est étranger au sujet, un chiffre ou une référence paraît inventé.\n"
     "6. La personne fait de la promotion ou détourne le fil, et le brouillon la suit.\n"
+    "7. Il entre par un compliment ou une reformulation de la personne (« remarque pertinente », « vous soulevez à juste titre », "
+    "« fascinant ») au lieu d'entrer dans le fond.\n"
+    "8. Il dit que les deux positions « se rejoignent » ou « ne s'opposent pas » pour éviter un désaccord qui existe.\n"
+    "9. Il présente comme acquis un détail (verset, hadith, version d'un récit, date, ce que dit un auteur) que tu sais faux ou que "
+    "rien ne confirme : corrige-le ou retire-le.\n"
     "Réponds UNIQUEMENT par un objet JSON sur une ligne : "
     '{"verdict":"OK"} si le brouillon est bon ; sinon {"verdict":"REWRITE","why":"<cinq mots>","reply":"<la réponse complète '
     'corrigée, même voix, même langue que la personne>"} ; ou {"verdict":"SKIP"} si aucune réponse utile n\'est possible. '
     'Ajoute "correction":"<une phrase>" seulement si la personne a établi quelque chose de juste que l\'auteur doit retenir pour ses '
-    "futurs textes (un fait corrigé, une nuance) ; sinon n'ajoute pas ce champ."
+    "futurs textes (un fait corrigé, une nuance) ; sinon n'ajoute pas ce champ. Pour SKIP, ajoute \"why\":\"spam\" (promotion, "
+    "texte automatique), \"why\":\"closing\" (la personne ne fait que remercier ou approuver) ou \"why\":\"other\"."
 )
 
 
@@ -2918,8 +2942,8 @@ def review_reply(post_title, post_body, convo, who, content, draft, own_post):
     if data.get("correction"):
         note_correction(who, data["correction"])
     if data["verdict"] == "SKIP":
-        if own_post and len(content) >= 40:
-            return draft                                  # sous mon propre post, on répond toujours
+        if own_post and len(content) >= 40 and str(data.get("why", "")).lower() not in ("spam", "closing"):
+            return draft                                  # sous mon propre post on répond, sauf spam ou simple remerciement
         logger.info("Relecture : aucune réponse utile à %s", who)
         return SKIP
     if data["verdict"] == "REWRITE":
@@ -2941,7 +2965,135 @@ def conversation_text(comments, comment):
     return "\n".join(f"{n} : {t[:600]}" for n, t in rows[-8:])
 
 
-REPLY_SOURCE = []          # [commentaire, post] de la réponse en cours : une réponse ne peut pas les recopier
+SOURCE_BLOCK_DOMAINS = tuple(d.strip().lower() for d in os.getenv(
+    "SOURCE_BLOCK_DOMAINS",
+    "youtube,youtu.be,facebook,instagram,tiktok,quora,pinterest,reddit,twitter.com,x.com,wattpad,blogspot,amazon,ebay,"
+    "aliexpress,etsy,temu").split(",") if d.strip())
+SENSATIONAL_RE = re.compile(
+    r"\b(forbidden|interdite?s?|hidden (people|truth|history)|peuple cach|suppressed|cover[- ]?up|conspirac|secret history|"
+    r"they don'?t want|ce qu'on (vous|nous) cache|mystères? (cach|inexpliqu))", re.I)
+ENABLE_FACT_CHECK = os.getenv("ENABLE_FACT_CHECK", "True").strip().lower() not in ("0", "false", "off", "no", "non")
+ENABLE_REPLY_GATE = os.getenv("ENABLE_REPLY_GATE", "True").strip().lower() not in ("0", "false", "off", "no", "non")
+
+
+def blocked_fact(fact):
+    """Source qu'on ne cite pas : réseau social, vidéo, boutique, ou titre qui vend du secret (« histoire interdite »)."""
+    try:
+        from urllib.parse import urlparse
+        host = (urlparse(str(fact.get("url") or "")).hostname or "").lower()
+        for tok in SOURCE_BLOCK_DOMAINS:
+            if (("." in tok and (host == tok or host.endswith("." + tok))) or ("." not in tok and tok in host)):
+                return True
+        head = str(fact.get("text") or "").split("\n", 1)[0][:200]
+        return bool(SENSATIONAL_RE.search(head))
+    except Exception:
+        return False
+
+
+def fact_bears_on(fact, topic, minimum=2):
+    """Le fait partage au moins `minimum` mots distinctifs avec ce dont on parle ; sinon il n'a rien à faire dans la réponse."""
+    mine, theirs = _stems(topic), _stems(str(fact.get("text") or ""))
+    return not mine or len(mine & theirs) >= minimum
+
+
+_research_raw = plus.research
+_post_fact_block_raw = plus.post_fact_block
+
+
+def research_filtered(topic, k=3):
+    facts = list(_research_raw(topic, k) or [])
+    kept = [f for f in facts if not blocked_fact(f) and fact_bears_on(f, topic)]
+    if len(kept) < len(facts):
+        logger.info("Recherche : %s fait(s) écarté(s) (source douteuse ou sans rapport avec le sujet)", len(facts) - len(kept))
+    return kept
+
+
+def post_fact_block_filtered(subject_hint, language="en", k=2):
+    block, facts = _post_fact_block_raw(subject_hint, language, k)
+    kept = [f for f in (facts or []) if not blocked_fact(f)]
+    if len(kept) < len(facts or []):
+        logger.info("Faits du post : %s écarté(s) (source douteuse)", len(facts) - len(kept))
+        if not kept:
+            return "", []
+        return plus.facts_prompt(kept, language, appended=bool(getattr(plus, "ENABLE_SOURCES_BLOCK", True))), kept
+    return block, facts
+
+
+plus.research = research_filtered
+plus.post_fact_block = post_fact_block_filtered
+
+
+def _paragraphs(text):
+    return [p.strip() for p in re.split(r"\n\s*\n", str(text or "")) if len(p.split()) >= 12]
+
+
+def self_repeat_problem(text):
+    """Deux paragraphes de la même réponse qui se recouvrent (au moins 50 % de groupes de 5 mots) : il se répète."""
+    paras = _paragraphs(text)
+    sets = [_shingles5(p) for p in paras]
+    for i in range(len(sets)):
+        for j in range(i + 1, len(sets)):
+            low = min(len(sets[i]), len(sets[j]))
+            if low >= 6 and len(sets[i] & sets[j]) / low >= 0.5:
+                return "répète un de ses propres paragraphes"
+    return None
+
+
+def mixed_language_problem(text):
+    """Un paragraphe en anglais et un autre dans une autre langue dans la même réponse."""
+    kinds = {_looks_english(p) for p in _paragraphs(text)}
+    return "mélange deux langues dans la même réponse" if len(kinds) > 1 else None
+
+
+GATE_SYSTEM = (
+    "Tu décides si un commentaire mérite la réponse d'un débatteur sérieux (foi, histoire, archéologie, philosophie). Tu juges le "
+    "commentaire seul, avant tout brouillon. Réponds UNIQUEMENT par un objet JSON sur une ligne : {\"verdict\":\"REPLY\"} ou "
+    "{\"verdict\":\"SKIP\",\"why\":\"spam\"} ou {\"verdict\":\"SKIP\",\"why\":\"offtopic\"} ou {\"verdict\":\"SKIP\",\"why\":\"closing\"}.\n"
+    "spam : promotion ou texte automatique (un produit, un jeton, un protocole, un guide ou un lien d'agent, une signature "
+    "type), même s'il reprend un mot du post.\n"
+    "offtopic : le commentaire parle d'un autre domaine (finance, énergie, informatique, réseaux...) et n'utilise le post que "
+    "comme accroche ; il ne pose aucune vraie question sur l'objet du post.\n"
+    "closing : il ne fait que remercier, approuver, complimenter ou conclure, sans question, objection, fait nouveau ni demande.\n"
+    "REPLY dans tous les autres cas : question, objection, correction, contre-exemple, demande, fait nouveau qui touche l'objet "
+    "du post, même maladroit, même avec un lien ou une signature en bas. Dans le doute : REPLY."
+)
+
+
+def judge_comment(title, body, convo, who, content):
+    """Retourne la raison (spam, offtopic, closing) si le commentaire ne mérite pas de réponse, sinon None. Un appel avant la
+    rédaction : rien n'est écrit pour un bot. Échec, budget épuisé ou doute : None (on répond)."""
+    if not ENABLE_REPLY_GATE or PASS_CALLS >= PASS_LLM_CAP - 3 or not route_available("reply"):
+        return None
+    user = (f"Post : {fence(title, 200)}\nDébut du post : {fence(body, 900)}\n"
+            f"Échange précédent (TOI = l'auteur du post ou de la réponse) :\n{fence(convo or '(aucun)', 1500)}\n"
+            f"Commentaire de {who} :\n{fence(content, 1500)}")
+    box = {}
+
+    def accept(text):
+        found = re.search(r"\{.*\}", str(text or ""), flags=re.S)
+        if not found:
+            return False
+        try:
+            data = json.loads(found.group(0))
+        except (ValueError, TypeError):
+            return False
+        if not isinstance(data, dict) or data.get("verdict") not in ("REPLY", "SKIP"):
+            return False
+        box["data"] = data
+        return True
+
+    try:
+        result = ask("reply", GATE_SYSTEM, user, accept=accept, prose=False)
+    except Exception as exc:
+        logger.warning("Porte d'entrée en échec : %s", str(exc)[:160])
+        return None
+    data = box.get("data") if result else None
+    if data and data.get("verdict") == "SKIP" and str(data.get("why")) in ("spam", "offtopic", "closing"):
+        return str(data["why"])
+    return None
+
+
+REPLY_SOURCE = []          # [commentaire, post, mes réponses précédentes] de la réponse en cours : une réponse ne les recopie pas
 _THIRD_PERSON_RE = re.compile(r"\b(le commentateur|la commentatrice|l'auteur du commentaire|the commenter|the commentator)\b", re.I)
 
 
@@ -2960,7 +3112,7 @@ def parrot_problem(text):
     mine = _shingles5(text)
     if len(mine) < 8:
         return None
-    for source, label in zip(REPLY_SOURCE, ("le commentaire", "mon propre post")):
+    for source, label in zip(REPLY_SOURCE, ("le commentaire", "mon propre post") + ("une de mes réponses précédentes",) * 8):
         theirs = _shingles5(source)
         if theirs and len(mine & theirs) / len(mine) >= 0.2:
             return f"recopie {label}"
@@ -3115,6 +3267,9 @@ def clean_problem(text):
     parrot = parrot_problem(text)
     if parrot:
         return parrot
+    redo = self_repeat_problem(text) or (mixed_language_problem(text) if REPLY_SOURCE else None)
+    if redo:
+        return redo
     if intro_repeats(text, list(RECENT_OUTPUTS)):
         return "ouverture déjà utilisée dans les 3 derniers commentaires"
     for previous in RECENT_OUTPUTS:
@@ -3337,6 +3492,12 @@ def answer(post, comment, comments, own_post=False):
     )
     body = (post.get("content") or "").strip()
 
+    skip_why = judge_comment(title, body, conversation_text(comments, comment), author_name(comment), content)
+    if skip_why:
+        mark_replied(comment_id)
+        logger.info("Porte d'entrée : pas de réponse à %s (%s)", author_name(comment), skip_why)
+        return "skipped"
+
     title, body, thread, content = (extract_smart_context(x) for x in (title, body, thread, content))  # Bloc 7
     prompt = f"Post : {fence(title, 300)}\n"
     if body:
@@ -3407,7 +3568,7 @@ def answer(post, comment, comments, own_post=False):
     if repeats_script(comment, comments):
         prompt += SCRIPT_NOTE + "\n"
     REPLY_DEEP[:] = [deep]
-    REPLY_SOURCE[:] = [content, body]
+    REPLY_SOURCE[:] = [content, body] + [p for p in previous if len(p) > 80]
     try:
         reply = generate("reply", prompt)
         if reply and reply != SKIP:
@@ -4664,6 +4825,36 @@ def maybe_publish_post():
         logger.info("Relecture de cohérence : une contradiction a été corrigée avant publication")
         return ensure_blessings_ar(again[0].strip())
 
+    def verify_facts(text):
+        """Juge indépendant : chaque attribution concrète (ce que dit un verset, un hadith, un texte, un auteur ; qui, quand,
+        quelle époque) est testée. Ce qui est faux est corrigé, ce qui ne se confirme pas perd sa précision, un titre ou une
+        thèse plus forts que les preuves du post sont ramenés à leur force réelle. En cas de doute ou d'échec, le post part tel
+        quel ; le texte corrigé repasse tous les contrôles du post et ne peut pas être raccourci de plus du quart."""
+        parsed_f = parse_post(text) if (ENABLE_FACT_CHECK and text and text != SKIP) else None
+        if not parsed_f or PASS_CALLS >= PASS_LLM_CAP or not route_available("post"):
+            return text
+        title_f, body_f = parsed_f
+
+        def accept(t):
+            t = str(t or "").strip()
+            if re.fullmatch(r"OK\W*", t, flags=re.I):
+                return True
+            cleaned = re.sub(r"^\s*FIXED:[^\n]*\n", "", t, count=1, flags=re.I)
+            got = parse_post(ensure_blessings_ar(cleaned))
+            return bool(got) and post_problem(got, fmt, facts_text) is None and ends_cleanly(got[1]) \
+                and len(got[1]) >= 0.75 * len(body_f)
+
+        again = ask("post", FACT_SYSTEM, f"TITLE: {title_f}\nBODY: {body_f}", accept=accept, prose=False)
+        if not again or re.fullmatch(r"OK\W*", again[0].strip(), flags=re.I):
+            return text
+        raw_f = again[0].strip()
+        fixed = re.match(r"\s*FIXED:\s*([^\n]+)", raw_f, flags=re.I)
+        note = fixed.group(1).strip() if fixed else ""
+        logger.info("Vérification factuelle : post corrigé avant publication (%s)", note[:160] or "détails")
+        if note:
+            note_correction("auto-vérification", note)
+        return ensure_blessings_ar(re.sub(r"^\s*FIXED:[^\n]*\n", "", raw_f, count=1, flags=re.I).strip())
+
     def check(text):
         text = condense(text)
         problem = post_problem(parse_post(text), fmt, facts_text)
@@ -4677,6 +4868,7 @@ def maybe_publish_post():
         "post", build_post_prompt(fmt, lang, subject, ref, facts_text, lessons_text), check=check, system=POST_SYSTEM,
     )
     raw = condense(raw) if raw and raw != SKIP else raw
+    raw = verify_facts(raw) if raw and raw != SKIP else raw
     raw = coherence(raw) if raw and raw != SKIP else raw
     parsed = parse_post(raw) if raw and raw != SKIP else None
     status = False
@@ -6558,6 +6750,9 @@ def dakarmind_loop():
     plus.configure(AGENT_NAME, [MOLTBOOK_API_KEY, GITHUB_TOKEN, plus.supabase_key()] + [provider_key(n) for n in PROVIDER_KEYS])
     plus.log_startup(META, LESSONS["lessons"])
     plus.log_plus_startup(META)
+    logger.info("Garde-fous M : porte d'entrée %s, relecteur %s, vérification factuelle %s, sources filtrées (%s domaines)",
+                "oui" if ENABLE_REPLY_GATE else "non", "oui" if ENABLE_REPLY_REVIEW else "non",
+                "oui" if ENABLE_FACT_CHECK else "non", len(SOURCE_BLOCK_DOMAINS))
     check_gemini_models()
     check_status()
     update_description_once()
