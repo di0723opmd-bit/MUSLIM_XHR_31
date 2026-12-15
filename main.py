@@ -2948,6 +2948,8 @@ def review_reply(post_title, post_body, convo, who, content, draft, own_post):
     if data.get("correction"):
         note_correction(who, data["correction"])
     if data["verdict"] == "SKIP":
+        if str(data.get("why", "")).lower() == "closing" and (_has_question(content) or len(content) >= 240):
+            return draft                                  # le relecteur non plus ne classe pas une question en clôture
         if own_post and len(content) >= 40 and str(data.get("why", "")).lower() not in ("spam", "closing"):
             return draft                                  # sous mon propre post on répond, sauf spam ou simple remerciement
         logger.info("Relecture : aucune réponse utile à %s", who)
@@ -3095,6 +3097,8 @@ def judge_comment(title, body, convo, who, content):
         return None
     data = box.get("data") if result else None
     if data and data.get("verdict") == "SKIP" and str(data.get("why")) in ("spam", "offtopic", "closing"):
+        if str(data["why"]) == "closing" and (_has_question(content) or len(content) >= 240 or wants_evidence(content)):
+            return None                                   # une question ou un long argument n'est pas une clôture : on répond
         return str(data["why"])
     return None
 
@@ -3102,6 +3106,38 @@ def judge_comment(title, body, convo, who, content):
 def _trigrams(text):
     words = re.findall(r"[^\W\d_]{3,}", str(text or "").lower())
     return {" ".join(words[i:i + 3]) for i in range(len(words) - 2)}
+
+
+def _en_ratio(text):
+    words = re.findall(r"[a-z']+", str(text or "").lower())
+    return (sum(1 for w in words if w in _EN_WORDS) / len(words)) if len(words) >= 5 else None
+
+
+def _lang_clash(comment, text):
+    """Anglais franc d'un côté, pas d'anglais de l'autre. Les cas limites (citations, translittérations) ne sont pas un écart."""
+    a, b = _en_ratio(comment), _en_ratio(text)
+    if a is None or b is None:
+        return False
+    return (a >= 0.22 and b < 0.08) or (a < 0.08 and b >= 0.22)
+
+
+def _sentences(text):
+    return [s for s in re.split(r"(?<=[.!?])\s+|\n+", str(text or "")) if len(s.split()) >= 8]
+
+
+def _repeated_sentence(text, earlier):
+    """Une phrase de ce brouillon qui reprend (≥ 60 % de mots communs) une phrase déjà dite."""
+    old = []
+    for t in earlier:
+        old += [set(re.findall(r"[^\W\d_]{4,}", s.lower())) for s in _sentences(t)]
+    for s in _sentences(text):
+        a = set(re.findall(r"[^\W\d_]{4,}", s.lower()))
+        if len(a) < 5:
+            continue
+        for b in old:
+            if b and len(a & b) / len(a | b) >= 0.60:
+                return True
+    return False
 
 
 def graft_problem(text):
@@ -3123,8 +3159,10 @@ def graft_problem(text):
     r_words = set(re.findall(r"[^\W\d_]{4,}", text.lower()))
     if len(c_words) >= 6 and not re.search(r"\d", text) and len(r_words - c_words) < 3:
         return "n'apporte aucun mot neuf par rapport au commentaire"
-    if len(comment.split()) >= 6 and len(text.split()) >= 15 and _looks_english(comment) != _looks_english(text):
+    if len(comment.split()) >= 6 and len(text.split()) >= 15 and _lang_clash(comment, text):
         return "langue différente de celle du commentaire"
+    if _repeated_sentence(text, [p for p in REPLY_SOURCE[2:]] + list(RECENT_OUTPUTS)[-12:]):
+        return "répète une phrase déjà dite dans ce fil"
     return None
 
 
@@ -3371,9 +3409,16 @@ def fix_blessings(text):
     return "".join(p if (p.startswith("```") and p.endswith("```") and len(p) >= 6) else _ANY_BLESSING_RE.sub(fix, p) for p in parts)
 
 
+_BLESS_DOUBLE_RE = re.compile(r"(\((?:صلى الله عليه وسلم|عليه السلام)\))(?:\s*(?:صلى الله عليه وسلم|عليه السلام))+")
+
+
+def _collapse_blessings(text):
+    return _BLESS_DOUBLE_RE.sub(r"\1", str(text or ""))
+
+
 def ensure_blessings_ar(text):
     """Formule arabe après chaque prophète de la liste, retirée de tout autre nom (Iblis, Pharaon, versets, titres)."""
-    return fix_blessings(_ensure_blessings_ar_raw(text))
+    return _collapse_blessings(fix_blessings(_ensure_blessings_ar_raw(text)))
 
 
 def generate(task, user_prompt, check=is_clean, system=None):
@@ -3549,7 +3594,8 @@ def answer(post, comment, comments, own_post=False):
     content = (comment.get("content") or "").strip()
     previous = [(c.get("content") or "")[:450] for c in my_comments_in(comments)][-5:]
     thread = " | ".join(
-        f"{author_name(c)}: {(c.get('content') or '')[:350]}" for c in comments[-4:]
+        f"{author_name(c)}: {(c.get('content') or '')[:350]}"
+        for c in [c for c in comments if is_me(author_name(c)) or author_name(c) == author_name(comment)][-4:]
     )
     body = (post.get("content") or "").strip()
 
@@ -3611,7 +3657,8 @@ def answer(post, comment, comments, own_post=False):
         prompt += (EVIDENCE_NOTE if research_text else NO_SOURCE_NOTE) + "\n"
     length, mimic = mimicry_plan(content)               # v2.9.4 : longueur et format alignés sur l'interlocuteur
     prompt += (
-        f"Réponds à l'idée précise de ce commentaire, dans sa langue. {length}, "
+        f"Réponds à l'idée précise de ce commentaire, dans sa langue ; réponds à CETTE personne et à sa question, pas aux autres "
+        f"commentaires du fil. {length}, "
         "chaque phrase terminée proprement ; ni lien, ni clé, ni adresse, même dans un bloc de code. "
         + (
             "Ce commentaire est sous TON propre post : réponds toujours, y compris à une critique ou à un doute. Si la critique "
@@ -3641,8 +3688,8 @@ def answer(post, comment, comments, own_post=False):
         if not route_available("reply"):
             return "nollm"
         ATTEMPTS[comment_id] = ATTEMPTS.get(comment_id, 0) + 1
-        if ATTEMPTS[comment_id] >= 2:
-            mark_replied(comment_id)  # on abandonne ce commentaire au lieu de brûler le quota dessus
+        if ATTEMPTS[comment_id] >= (6 if own_post else 2):
+            mark_replied(comment_id)  # on abandonne ce commentaire au lieu de brûler le quota dessus (6 essais sous mes posts)
         return "failed"
 
     mark_replied(comment_id)  # un seul essai par commentaire, même si l'envoi échoue
@@ -6693,6 +6740,8 @@ def write_phase(posts, candidates):
             why_not = not_worth_reply(candidate)             # v1.1 : hors sujet ou sans substance : aucun appel LLM
             if why_not:
                 weak[why_not] = weak.get(why_not, 0) + 1
+                if candidate[0] == -2 and why_not == "hors sujet":
+                    mark_replied(str(candidate[2].get("id", "")))
                 continue
             pool.append(candidate)
         elif reason.startswith("anti-boucle"):
