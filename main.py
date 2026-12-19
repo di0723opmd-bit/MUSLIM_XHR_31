@@ -90,7 +90,7 @@ from urllib.parse import urlparse
 
 import requests
 from flask import Flask
-from openai import OpenAI
+from provider import ProviderGateway
 
 from xhr_shim import (AGENTS, SUBMOLT_NAME as QUARTET_SUBMOLT, TRIO_STREAK_MAX, ensure_submolt, trio_streak,
                       upvote_one)
@@ -491,8 +491,7 @@ for _noisy in ("httpx", "httpx2", "httpcore", "openai"):
 
 STATE_LOCK = threading.RLock()
 HTTP = requests.Session()
-CLIENTS = {}                 # un client OpenAI par fournisseur, créé à la première utilisation
-CLIENT_KEYS = {}             # empreinte (jamais la clé) de la clé utilisée par un client à clé dynamique (Cohere)
+PROVIDER_GATEWAY = ProviderGateway()
 LAST_SOLVER = "aucun"        # modèle ayant fourni la réponse du dernier défi (suivi de fiabilité par modèle)
 
 COOLDOWN_UNTIL = 0.0         # écritures Moltbook suspendues (429 sur un POST, échecs de vérification)
@@ -2756,22 +2755,14 @@ def handle_error(task, provider, model, exc, started=None):
 
 
 def provider_client(name):
-    """Client OpenAI (déjà dans requirements.txt) pointé vers le fournisseur : une instance par fournisseur. Pour un
-    fournisseur à clé dynamique (Cohere), la clé est relue dans l'environnement à chaque appel : si elle apparaît ou
-    change, le client est recréé sans redémarrer l'agent. La clé n'est ni journalisée ni stockée (seulement une empreinte)."""
-    key = provider_key(name)
-    fingerprint = hash((name, key))
-    client = CLIENTS.get(name)
-    if client is not None and name in DYNAMIC_KEYS and name in CLIENT_KEYS and CLIENT_KEYS[name] != fingerprint:
-        client = None
-        logger.info("Fournisseur %s : clé modifiée dans l'environnement, client recréé", name)
-    if client is None:
-        client = CLIENTS[name] = OpenAI(
-            base_url=PROVIDER_URLS[name], api_key=key, timeout=TASK_TIMEOUT, max_retries=0
-        )
-        if name in DYNAMIC_KEYS:
-            CLIENT_KEYS[name] = fingerprint
-    return client
+    """Return a cached client; the gateway refreshes dynamic credentials without storing them."""
+    return PROVIDER_GATEWAY.client(
+        name,
+        api_key=provider_key(name),
+        base_url=PROVIDER_URLS[name],
+        timeout=TASK_TIMEOUT,
+        dynamic_key=name in DYNAMIC_KEYS,
+    )
 
 
 GEMINI_REPLY_MODEL = os.getenv("GEMINI_REPLY_MODEL", "").strip() or GEMINI_POST_MODEL
